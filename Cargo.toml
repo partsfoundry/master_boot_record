@@ -9,7 +9,7 @@ repository = "https://github.com/partsfoundry/master_boot_record"
 readme = "README.md"
 keywords = ["no-std", "mbr", "partition-table", "kani"]
 categories = ["no-std", "embedded", "filesystem", "parser-implementations"]
-publish = false     # the default; the allowlist lint holds the exception
+publish = false     # not published; no tag and no release
 include = ["src/**", "falsifications/**", "README.md", "LICENSE-*"]
 
 # The master boot record, as pure computation: sector 0 in, four partition entries out, and from

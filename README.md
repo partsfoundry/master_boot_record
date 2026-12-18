@@ -95,9 +95,12 @@ measure it with `/usr/bin/time -v cargo kani`. Run one harness with its full pat
 cargo kani --harness verification::the_scratch_range_never_touches_a_partition_or_sector_zero --exact
 ```
 
-A passing run prints warnings about an unstable feature, unsupported constructs, `assume(false)`
-paths, unreachable code and future-compatibility lints. Read the final line instead:
-`Complete - 3 successfully verified harnesses, 0 failures, 3 total.`
+A full `cargo kani` run prints warnings about an unstable feature, unsupported constructs,
+`assume(false)` paths, unreachable code and future-compatibility lints. Read its final line
+instead: `Complete - 3 successfully verified harnesses, 0 failures, 3 total.` A single-harness run
+ends with `Complete - 1 successfully verified harnesses, 0 failures, 1 total.`
+
+### Running one falsification patch
 
 Each patch under `falsifications/` weakens one property and turns its harness red. Apply one in a
 compatible checkout and run its harness alone:
