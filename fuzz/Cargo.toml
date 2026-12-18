@@ -1,10 +1,5 @@
-# The fuzz workspace for `master_boot_record`: the parser over arbitrary sector bytes.
-#
-# Its own workspace, the shape of the top-level `fuzz/` (see its Cargo.toml for why cargo-fuzz). It
-# lives in the crate's directory so it leaves with the crate, and the root Cargo.toml excludes it.
-#
-# Name: provisional, 2026-11-19. `fuzz`, matching the directory cargo-fuzz finds by convention, as
-# the top-level `fuzz` package and `crates/memory_region_heap/fuzz` do.
+# The fuzz workspace for master_boot_record: the parser over arbitrary sector bytes.
+# Its own workspace, as cargo-fuzz expects; the crate's root Cargo.toml does not include it.
 
 [package]
 name = "fuzz"

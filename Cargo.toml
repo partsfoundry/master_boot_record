@@ -3,18 +3,17 @@ name = "master_boot_record"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "The master boot record (MBR) as pure computation: parse sector 0, name the scratch sectors before the first partition, and write and check a protective MBR, with Kani-proven bounds"
+description = "The master boot record (MBR) as pure computation: parse sector 0, find the scratch logical blocks before the first partition, and write and check a protective MBR, with Kani-proven bounds"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/partsfoundry/master_boot_record"
 readme = "README.md"
 keywords = ["no-std", "mbr", "partition-table", "kani"]
 categories = ["no-std", "embedded", "filesystem", "parser-implementations"]
-publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+publish = false     # the default; the allowlist lint holds the exception
 include = ["src/**", "falsifications/**", "README.md", "LICENSE-*"]
 
 # The master boot record, as pure computation: sector 0 in, four partition entries out, and from
-# them the sectors that belong to no partition. No I/O, no allocation and no dependency. Name:
-# provisional (a name review follows the move out of `designware_mobile_storage`).
+# them the logical blocks that belong to no partition. No I/O, no allocation and no dependency.
 
 [dependencies]
 

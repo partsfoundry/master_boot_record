@@ -1,34 +1,30 @@
 //! The proofs: the scratch range stays in the gap, the parse reads each entry from its own bytes,
 //! and the protective check accepts only a protective MBR.
-//!
-//! Name: provisional, minted 2026-11-19 (UTC) for the module's move out of
-//! `designware_mobile_storage`.
 
 use super::*;
 
 /// Falsification: replayable `falsifications/verification.the_scratch_range_never_touches_a_partition_or_sector_zero.patch`
-/// No partition table makes the write test's range touch a partition or sector 0.
-///
+/// No partition table makes the write test's range touch a partition or logical block 0.
 #[kani::proof]
 #[kani::unwind(5)]
 fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
     let entry = || PartitionEntry {
         kind: kani::any(),
-        start: kani::any(),
-        sectors: kani::any(),
+        first_logical_block_address: kani::any(),
+        logical_block_count: kani::any(),
     };
     let master_boot_record = MasterBootRecord {
         entries: [entry(), entry(), entry(), entry()],
     };
     let want: u32 = kani::any();
-    if let Some((first, count)) = master_boot_record.scratch_sector_range(want) {
+    if let Some((first, count)) = master_boot_record.scratch_logical_block_range(want) {
         assert!(first >= 1);
         assert!((1..=want).contains(&count));
         let k: u32 = kani::any();
         kani::assume(k < count);
-        let sector = u64::from(first) + u64::from(k);
+        let block = u64::from(first) + u64::from(k);
         for e in &master_boot_record.entries {
-            assert!(!e.contains(sector));
+            assert!(!e.contains(block));
         }
     }
 }
@@ -37,9 +33,9 @@ fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
 /// The MBR parse is total on any sector 0 a card holds. It accepts exactly the sectors that end in
 /// the signature, and each entry it returns is the type byte and the two little-endian words at
 /// that entry's own offsets, so a partition's extent is what the card wrote and nothing else. An
-/// entry contains a sector only inside `[start, start + sectors)`, with the end computed in 64
-/// bits.
-///
+/// entry contains a logical block only inside
+/// `[first_logical_block_address, first_logical_block_address + logical_block_count)`, with the
+/// end computed in 64 bits.
 #[kani::proof]
 #[kani::unwind(5)]
 fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes() {
@@ -53,7 +49,7 @@ fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes
             let entry = table.entries[i];
             assert!(entry.kind == sector[at + 4]);
             assert!(
-                entry.start
+                entry.first_logical_block_address
                     == u32::from_le_bytes([
                         sector[at + 8],
                         sector[at + 9],
@@ -62,7 +58,7 @@ fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes
                     ])
             );
             assert!(
-                entry.sectors
+                entry.logical_block_count
                     == u32::from_le_bytes([
                         sector[at + 12],
                         sector[at + 13],
@@ -73,21 +69,24 @@ fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes
             let probe: u64 = kani::any();
             if entry.contains(probe) {
                 assert!(entry.is_used());
-                assert!(probe >= u64::from(entry.start));
-                assert!(probe - u64::from(entry.start) < u64::from(entry.sectors));
+                assert!(probe >= u64::from(entry.first_logical_block_address));
+                assert!(
+                    probe - u64::from(entry.first_logical_block_address)
+                        < u64::from(entry.logical_block_count)
+                );
             }
             i += 1;
         }
     }
 }
 
+/// Falsification: replayable `falsifications/verification.the_protective_master_boot_record_check_is_total.patch`
 /// **The protective MBR check is total**, on every sector and every disk size: no panic, and an
 /// acceptance only of a sector whose signature, protective record and size are right.
 ///
 /// Stated against the layout as the specification gives it (the four records at 446, the
 /// signature at 510), not against the validator's own helpers, so the proof is not the code
 /// compared with itself.
-/// Falsification: replayable `falsifications/verification.the_protective_master_boot_record_check_is_total.patch`
 #[kani::proof]
 #[kani::unwind(5)]
 fn the_protective_master_boot_record_check_is_total() {
