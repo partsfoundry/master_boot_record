@@ -2,22 +2,17 @@
 //! covering the whole disk, so a tool that predates `GPT` sees a disk entirely spoken for and does
 //! not offer to initialize it.
 //!
-//! Only the two fields that do the protecting are checked: the record starts at sector 1 and covers
-//! the disk. The cylinder-head-sector fields are vestigial: `sgdisk` writes the real cylinder, head
-//! and sector of the last block, macOS writes `FE FF FF`, and both are correct because nothing
-//! reads them.
+//! Only the two fields that do the protecting are checked: the record starts at logical block 1 and
+//! covers the disk. The cylinder-head-sector fields are vestigial: `sgdisk` writes the real
+//! cylinder, head and sector of the last block, macOS writes `FE FF FF`, and both are correct
+//! because nothing reads them.
 //!
 //! The functions take the first 512 bytes of the disk's first block. A disk whose blocks are larger
 //! keeps the record at the same offsets, and the rest of that block is the caller's.
-//!
-//! Name: provisional, minted 2026-11-20 (UTC) by lane/1093-partition-table-before-the-move for the
-//! code's move out of `globally_unique_id_partition_table`.
 
 /// The operating system type byte that makes a record protective. Not a filesystem, a keep-out
 /// sign. The Unified Extensible Firmware Interface (UEFI) calls the field `OSType` in its legacy MBR
 /// partition record, and `0xEE` is the value it reserves for a protective MBR.
-///
-/// Name: ratified 2026-10-27 (#2797), in `globally_unique_id_partition_table`.
 #[doc(alias = "OSType")]
 pub const PROTECTIVE_OPERATING_SYSTEM_TYPE: u8 = 0xEE;
 
@@ -30,17 +25,12 @@ const SIGNATURE: usize = 510;
 /// Field offsets inside one 16-byte record. `OPERATING_SYSTEM_TYPE` is UEFI's `OSType` field.
 #[doc(alias = "OSType")]
 const OPERATING_SYSTEM_TYPE: usize = 4;
-/// Name: provisional.
 #[doc(alias = "StartingLBA")]
 const START_LOGICAL_BLOCK_ADDRESS: usize = 8;
-/// Name: provisional.
 #[doc(alias = "SizeInLBA")]
 const SIZE_BLOCKS: usize = 12;
 
 /// What is wrong with a protective MBR.
-///
-/// Name: provisional, minted 2026-11-20 (UTC) by lane/1093-partition-table-before-the-move;
-/// `globally_unique_id_partition_table` names it `MasterBootRecordProblem`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
 pub enum Problem {
@@ -55,16 +45,12 @@ pub enum Problem {
         /// The zero-based index of the extra record among the four.
         index: usize,
     },
-    /// The protective record does not start at sector 1, so it does not cover the `GPT` it
+    /// The protective record does not start at logical block 1, so it does not cover the `GPT` it
     /// protects.
-    ///
-    /// Name: provisional.
     #[doc(alias = "StartingLBA")]
     StartLogicalBlockAddress(u32),
-    /// The protective record's size does not cover the disk. Its whole job is to make a tool that
-    /// does not know `GPT` see a full disk.
-    ///
-    /// Name: provisional.
+    /// The protective record's size, in logical blocks, does not cover the disk. Its whole job is
+    /// to make a tool that does not know `GPT` see a full disk.
     #[doc(alias = "SizeInLBA")]
     SizeBlocks(u32),
 }
@@ -89,8 +75,8 @@ impl core::fmt::Display for Problem {
 
 impl core::error::Error for Problem {}
 
-/// Write a protective MBR for a disk of `block_count` blocks into the first 512 bytes of its first
-/// block.
+/// Write a protective MBR for a disk of `block_count` logical blocks into the first 512 bytes of its
+/// first block.
 ///
 /// The size field is 32 bits, so on a disk larger than 2 TiB (at 512-byte blocks) it cannot hold
 /// the truth and the convention is `0xFFFFFFFF`. That is the one place this format admits it is a
@@ -103,8 +89,6 @@ impl core::error::Error for Problem {}
 /// protective::write(&mut sector, 1 << 20);
 /// assert_eq!(protective::validate(&sector, 1 << 20), Ok(()));
 /// ```
-///
-/// Name: provisional.
 pub fn write(sector: &mut [u8; 512], block_count: u64) {
     sector.fill(0);
     let r = &mut sector[RECORDS..RECORDS + 16];
@@ -122,7 +106,7 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 }
 
 /// Check that the first 512 bytes of a disk's first block are a protective MBR for a disk of
-/// `block_count` blocks.
+/// `block_count` logical blocks.
 ///
 /// A **hybrid MBR**, where records 2 to 4 also describe partitions so that a system that does not
 /// know `GPT` can boot from them, is rejected ([`Problem::ExtraRecord`]), except that a record with
@@ -135,8 +119,6 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 /// # Errors
 ///
 /// The first [`Problem`] found, in the order the variants are declared.
-///
-/// Name: provisional.
 pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), Problem> {
     if sector[SIGNATURE] != 0x55 || sector[SIGNATURE + 1] != 0xAA {
         return Err(Problem::Signature);
@@ -177,7 +159,7 @@ pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), Problem> {
     Ok(())
 }
 
-/// Every block but the first, saturated to what 32 bits can hold.
+/// Every logical block but the first, saturated to what 32 bits can hold.
 fn protective_size(block_count: u64) -> u32 {
     u32::try_from(block_count.saturating_sub(1)).unwrap_or(u32::MAX)
 }
@@ -194,9 +176,12 @@ mod tests {
             assert_eq!(validate(&sector, blocks), Ok(()));
             let parsed = crate::MasterBootRecord::parse(&sector).unwrap();
             assert_eq!(parsed.entries[0].kind, PROTECTIVE_OPERATING_SYSTEM_TYPE);
-            assert_eq!(parsed.entries[0].start, 1);
-            assert_eq!(parsed.entries[0].sectors, protective_size(blocks));
-            assert_eq!(parsed.scratch_sector_range(8), None);
+            assert_eq!(parsed.entries[0].first_logical_block_address, 1);
+            assert_eq!(
+                parsed.entries[0].logical_block_count,
+                protective_size(blocks)
+            );
+            assert_eq!(parsed.scratch_logical_block_range(8), None);
         }
     }
 

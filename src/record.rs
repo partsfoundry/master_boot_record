@@ -1,54 +1,40 @@
 //! **The record itself**: the four primary partition entries parsed from sector 0, and the
-//! sectors before the first partition that belong to none of them.
-//!
-//! Name: provisional, minted 2026-11-20 (UTC) by lane/1093-partition-table-before-the-move, a
-//! private module the crate root re-exports, split out when `protective` made the root a parent
-//! under §282 (when a file is split, the parent becomes an index).
+//! logical blocks before the first partition that belong to none of them.
 
 use crate::MASTER_BOOT_RECORD_SIGNATURE;
 use crate::protective::PROTECTIVE_OPERATING_SYSTEM_TYPE;
 
 /// One of the four primary partition entries.
-///
-/// Name: provisional, minted 2026-11-19 (UTC) by lane/master-boot-record-crate; as built in
-/// `designware_mobile_storage`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PartitionEntry {
     /// The type byte; 0 is an unused entry.
     pub kind: u8,
-    /// First sector.
-    pub start: u32,
-    /// Length in sectors.
-    pub sectors: u32,
+    /// First logical block address of the partition.
+    #[doc(alias = "StartingLBA")]
+    pub first_logical_block_address: u32,
+    /// Number of logical blocks in the partition.
+    #[doc(alias = "SizeInLBA")]
+    pub logical_block_count: u32,
 }
 
 impl PartitionEntry {
     /// Is this entry a partition at all? Unused entries are type 0 or zero length.
-    ///
-    /// Name: provisional, minted 2026-11-19 (UTC) by lane/master-boot-record-crate; as built in
-    /// `designware_mobile_storage`.
     #[must_use]
     pub const fn is_used(&self) -> bool {
-        self.kind != 0 && self.sectors != 0
+        self.kind != 0 && self.logical_block_count != 0
     }
 
-    /// Does this partition contain `sector`? Computed in 64 bits, so an entry whose end passes
-    /// 2^32 still contains what it claims to.
-    ///
-    /// Name: provisional, minted 2026-11-19 (UTC) by lane/master-boot-record-crate; as built in
-    /// `designware_mobile_storage`.
+    /// Does this partition contain the logical block `block`? Computed in 64 bits, so an entry
+    /// whose end passes 2^32 still contains what it claims to.
     #[must_use]
-    pub const fn contains(&self, sector: u64) -> bool {
+    pub const fn contains(&self, block: u64) -> bool {
         self.is_used()
-            && sector >= self.start as u64
-            && sector < self.start as u64 + self.sectors as u64
+            && block >= self.first_logical_block_address as u64
+            && block < self.first_logical_block_address as u64 + self.logical_block_count as u64
     }
 }
 
 /// **A parsed master boot record (MBR)**: the four primary entries.
-///
-/// Name: provisional, minted 2026-11-19 (UTC) by lane/master-boot-record-crate; as built in
-/// `designware_mobile_storage`.
 #[doc(alias = "mbr")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MasterBootRecord {
@@ -69,13 +55,10 @@ impl MasterBootRecord {
     /// s[510] = 0x55;
     /// s[511] = 0xaa;
     /// let mbr = MasterBootRecord::parse(&s).unwrap();
-    /// assert_eq!(mbr.entries[0].start, 2048);
-    /// // Eight sectors ending just before the partition.
-    /// assert_eq!(mbr.scratch_sector_range(8), Some((2040, 8)));
+    /// assert_eq!(mbr.entries[0].first_logical_block_address, 2048);
+    /// // Eight logical blocks ending just before the partition.
+    /// assert_eq!(mbr.scratch_logical_block_range(8), Some((2040, 8)));
     /// ```
-    ///
-    /// Name: provisional, minted 2026-11-19 (UTC) by lane/master-boot-record-crate; as built in
-    /// `designware_mobile_storage`.
     #[must_use]
     pub fn parse(sector: &[u8; 512]) -> Option<MasterBootRecord> {
         if sector[510..512] != MASTER_BOOT_RECORD_SIGNATURE {
@@ -94,27 +77,27 @@ impl MasterBootRecord {
             };
             *e = PartitionEntry {
                 kind: sector[at + 4],
-                start: le(8),
-                sectors: le(12),
+                first_logical_block_address: le(8),
+                logical_block_count: le(12),
             };
         }
         Some(MasterBootRecord { entries })
     }
 
-    /// The first used partition's start, or `None` when nothing is partitioned.
+    /// The first used partition's first logical block, or `None` when nothing is partitioned.
     #[must_use]
     pub(crate) fn first_start(&self) -> Option<u32> {
         self.entries
             .iter()
             .filter(|e| e.is_used())
-            .map(|e| e.start)
+            .map(|e| e.first_logical_block_address)
             .min()
     }
 
-    /// **Up to `want` sectors that belong to nothing**: `(first, count)`, ending at the sector
-    /// before the first partition, starting no lower than sector 1, `count` between 1 and `want`.
-    /// `None` for a protective MBR, a table with no partitions, a first partition at sector 0 or
-    /// 1, or `want` of 0.
+    /// **Up to `want` logical blocks that belong to nothing**: `(first, count)`, ending before the
+    /// first used partition, starting no lower than logical block 1, `count` between 1 and `want`.
+    /// `None` for a protective MBR, a table with no partitions, a first partition at block 0 or 1,
+    /// or `want` of 0.
     ///
     /// # Examples
     ///
@@ -123,22 +106,28 @@ impl MasterBootRecord {
     /// ```
     /// use master_boot_record::{PartitionEntry, MasterBootRecord};
     ///
-    /// let fat = PartitionEntry { kind: 0x0b, start: 2048, sectors: 1 << 20 };
-    /// let mbr = MasterBootRecord {
-    ///     entries: [fat, PartitionEntry::default(), PartitionEntry::default(), PartitionEntry::default()],
+    /// let fat = PartitionEntry {
+    ///     kind: 0x0b,
+    ///     first_logical_block_address: 2048,
+    ///     logical_block_count: 1 << 20,
     /// };
-    /// assert_eq!(mbr.scratch_sector_range(8), Some((2040, 8)));
+    /// let mbr = MasterBootRecord {
+    ///     entries: [
+    ///         fat,
+    ///         PartitionEntry::default(),
+    ///         PartitionEntry::default(),
+    ///         PartitionEntry::default(),
+    ///     ],
+    /// };
+    /// assert_eq!(mbr.scratch_logical_block_range(8), Some((2040, 8)));
     /// ```
-    ///
-    /// Name: provisional, minted 2026-11-19 (UTC) by lane/master-boot-record-crate; as built in
-    /// `designware_mobile_storage`.
     #[must_use]
-    pub fn scratch_sector_range(&self, want: u32) -> Option<(u32, u32)> {
+    pub fn scratch_logical_block_range(&self, want: u32) -> Option<(u32, u32)> {
         if want == 0
             || self
                 .entries
                 .iter()
-                .any(|e| e.kind == PROTECTIVE_OPERATING_SYSTEM_TYPE)
+                .any(|e| e.is_used() && e.kind == PROTECTIVE_OPERATING_SYSTEM_TYPE)
         {
             return None;
         }
@@ -182,24 +171,45 @@ mod tests {
         let master_boot_record =
             MasterBootRecord::parse(&sector(&[(0x83, 1_000_000, 10), (0x0b, 2048, 900_000)]))
                 .unwrap();
-        assert_eq!(master_boot_record.scratch_sector_range(8), Some((2040, 8)));
-        // A gap smaller than the ask is used whole, and never reaches sector 0.
+        assert_eq!(
+            master_boot_record.scratch_logical_block_range(8),
+            Some((2040, 8))
+        );
+        // A gap smaller than the ask is used whole, and never reaches block 0.
         let master_boot_record = MasterBootRecord::parse(&sector(&[(0x0b, 4, 100)])).unwrap();
-        assert_eq!(master_boot_record.scratch_sector_range(8), Some((1, 3)));
+        assert_eq!(
+            master_boot_record.scratch_logical_block_range(8),
+            Some((1, 3))
+        );
     }
 
     #[test]
-    fn a_protective_master_boot_record_or_a_partition_at_sector_one_has_no_scratch() {
+    fn a_protective_master_boot_record_or_a_partition_at_block_one_has_no_scratch() {
         let protective =
             MasterBootRecord::parse(&sector(&[(PROTECTIVE_OPERATING_SYSTEM_TYPE, 1, u32::MAX)]))
                 .unwrap();
-        assert_eq!(protective.scratch_sector_range(1), None);
+        assert_eq!(protective.scratch_logical_block_range(1), None);
         let tight = MasterBootRecord::parse(&sector(&[(0x0b, 1, 100)])).unwrap();
-        assert_eq!(tight.scratch_sector_range(1), None);
+        assert_eq!(tight.scratch_logical_block_range(1), None);
         let empty = MasterBootRecord::parse(&sector(&[])).unwrap();
-        assert_eq!(empty.scratch_sector_range(1), None);
+        assert_eq!(empty.scratch_logical_block_range(1), None);
         let master_boot_record = MasterBootRecord::parse(&sector(&[(0x0b, 2048, 100)])).unwrap();
-        assert_eq!(master_boot_record.scratch_sector_range(0), None);
+        assert_eq!(master_boot_record.scratch_logical_block_range(0), None);
+    }
+
+    /// A typed record with no blocks may be ignored by a reader (UEFI 2.10 section 5.2.1), so it
+    /// neither protects a `GPT` disk nor takes the gap from a real partition beside it.
+    #[test]
+    fn a_zero_length_protective_record_leaves_the_scratch_range() {
+        let master_boot_record = MasterBootRecord::parse(&sector(&[
+            (PROTECTIVE_OPERATING_SYSTEM_TYPE, 1, 0),
+            (0x0b, 2048, 100),
+        ]))
+        .unwrap();
+        assert_eq!(
+            master_boot_record.scratch_logical_block_range(8),
+            Some((2040, 8))
+        );
     }
 
     #[test]
@@ -207,7 +217,10 @@ mod tests {
         // Type 0 with a start of 16 is an unused slot, not a partition at 16.
         let master_boot_record =
             MasterBootRecord::parse(&sector(&[(0, 16, 100), (0x0b, 2048, 100)])).unwrap();
-        assert_eq!(master_boot_record.scratch_sector_range(4), Some((2044, 4)));
+        assert_eq!(
+            master_boot_record.scratch_logical_block_range(4),
+            Some((2044, 4))
+        );
     }
 
     /// Every byte of the start and length words is read, little-endian, from its own entry: the
@@ -219,17 +232,17 @@ mod tests {
         s[446 + 16 + 5..446 + 16 + 8].copy_from_slice(&[0xfe, 0xff, 0xff]);
         let e = MasterBootRecord::parse(&s).unwrap().entries[1];
         assert_eq!(
-            (e.kind, e.start, e.sectors),
+            (e.kind, e.first_logical_block_address, e.logical_block_count),
             (0x83, 0x1234_5678, 0x0abc_def0)
         );
     }
 
     #[test]
-    fn a_partition_contains_its_own_sectors_and_no_others() {
+    fn a_partition_contains_its_own_blocks_and_no_others() {
         let e = PartitionEntry {
             kind: 0x0b,
-            start: 100,
-            sectors: 50,
+            first_logical_block_address: 100,
+            logical_block_count: 50,
         };
         assert!(!e.contains(99));
         assert!(e.contains(100));
@@ -240,8 +253,8 @@ mod tests {
         // The end is computed in 64 bits, so an entry crossing 2^32 still contains its tail.
         let high = PartitionEntry {
             kind: 0x83,
-            start: u32::MAX - 1,
-            sectors: 10,
+            first_logical_block_address: u32::MAX - 1,
+            logical_block_count: 10,
         };
         assert!(high.contains(u64::from(u32::MAX) + 5));
         assert!(!high.contains(u64::from(u32::MAX) + 9));

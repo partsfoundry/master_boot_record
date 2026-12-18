@@ -4,9 +4,9 @@
 //! the flag is odd, the signature bytes are set first, so the input need not guess them to reach
 //! the accepting path; otherwise the sector is exactly the input. Parsing must not panic, and a
 //! table it accepts must keep the rules the type states: the signature is present, each entry is
-//! read from its own bytes, and the scratch range `scratch_sector_range` offers lies below every
-//! used partition, starts at sector 1 or later, and holds between 1 and the wanted number of
-//! sectors.
+//! read from its own bytes, and the scratch range `scratch_logical_block_range` offers lies below
+//! every used partition, starts at logical block 1 or later, and holds between 1 and the wanted
+//! number of logical blocks.
 
 #![no_main]
 
@@ -15,7 +15,7 @@ use master_boot_record::MasterBootRecord;
 
 /// The master boot record's own fixed sector, 512 bytes by the format; no logical block size.
 const SECTOR_BYTES: usize = 512;
-const ENTRY_TABLE_OFFSET: usize = 446;
+const ENTRY_TABLE_OFFSET_BYTES: usize = 446;
 const ENTRY_BYTES: usize = 16;
 
 fuzz_target!(|data: &[u8]| {
@@ -35,29 +35,29 @@ fuzz_target!(|data: &[u8]| {
     };
     assert_eq!(sector[510..], [0x55, 0xaa]);
 
-    // Each entry comes from its own sixteen bytes: the type at offset 4, the first sector at 8 and
-    // the sector count at 12, little-endian.
+    // Each entry comes from its own sixteen bytes: the type at offset 4, the first logical block
+    // address at 8 and the count at 12, little-endian.
     for (index, entry) in table.entries.iter().enumerate() {
-        let bytes = &sector[ENTRY_TABLE_OFFSET + index * ENTRY_BYTES..][..ENTRY_BYTES];
+        let bytes = &sector[ENTRY_TABLE_OFFSET_BYTES + index * ENTRY_BYTES..][..ENTRY_BYTES];
         assert_eq!(entry.kind, bytes[4]);
         assert_eq!(
-            entry.start,
+            entry.first_logical_block_address,
             u32::from_le_bytes(bytes[8..12].try_into().unwrap())
         );
         assert_eq!(
-            entry.sectors,
+            entry.logical_block_count,
             u32::from_le_bytes(bytes[12..16].try_into().unwrap())
         );
     }
 
     // The wanted count comes from the bytes past the sector, or from the table's own bytes.
     let wanted = u32::from(data.get(SECTOR_BYTES).copied().unwrap_or(sector[0]));
-    if let Some((first, count)) = table.scratch_sector_range(wanted) {
+    if let Some((first, count)) = table.scratch_logical_block_range(wanted) {
         assert!(first >= 1);
         assert!((1..=wanted).contains(&count));
         let end = first + count;
         for entry in table.entries.iter().filter(|entry| entry.is_used()) {
-            assert!(end <= entry.start);
+            assert!(end <= entry.first_logical_block_address);
             assert!(!entry.contains(u64::from(first)));
         }
     }

@@ -1,15 +1,18 @@
 Falsifies `master_boot_record::verification::the_scratch_range_never_touches_a_partition_or_sector_zero`.
 
-The defect: the scratch range is computed one sector too late, so it ends ON the first partition's
-first sector instead of just before it. On the VisionFive 2's card that sector is the FAT32 boot sector, and
-the write test would overwrite it with a pattern before restoring it.
+The defect: the scratch range is computed one logical block too late, so it ends ON the first
+partition's first logical block instead of just before it. On the VisionFive 2's card that block is
+the FAT32 boot sector, and the write test would overwrite it with a pattern before restoring it.
 
-Expected to fail: the harness's `assert!(!e.contains(sector))`, on any table with a used entry
+Expected to fail: the harness's `assert!(!e.contains(block))`, on any table with a used entry
 starting at 2 or above and `k == count - 1`.
+
+Region: 1 src/record.rs MasterBootRecord::scratch_logical_block_range sha256:0a1df588b99d6adc5d0f72b439b153db3c7cd367f2f01fae00aa3de05d0387b2
+
 diff --git a/src/record.rs b/src/record.rs
 --- a/src/record.rs
 +++ b/src/record.rs
-@@ -149,7 +149,7 @@ impl MasterBootRecord {
+@@ -138,6 +138,6 @@
              return None;
          }
          let count = if want < gap { want } else { gap };
@@ -17,4 +20,3 @@ diff --git a/src/record.rs b/src/record.rs
 +        Some((first - count + 1, count))
      }
  }
- 
