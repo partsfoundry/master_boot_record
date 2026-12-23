@@ -8,7 +8,8 @@
 # the agent's harness sets: CLAUDECODE=1 (Claude Code), OPENCODE=1 (opencode) and HERMES_SESSION_ID
 # (Hermes). With none of them set it exits 0 and touches nothing. This is not a security boundary:
 # an agent that clears its environment, a harness not named here, or `git commit --no-verify` goes
-# through unchecked.
+# through unchecked. A commit whose message has only lines starting with `#` is taken for an
+# untouched editor template and goes through unchecked too, because the hook ignores comment lines.
 #
 # A merge commit is made by git from two parents, not written by the agent's model, so it is exempt.
 
