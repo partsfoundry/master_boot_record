@@ -30,4 +30,17 @@ What a run is:
    spelling checks skip `docs/stranger-test-runs/`; a report kept unchanged is not written to pass
    them.
 
-Last run: none
+Last run: 2026-12-23
+
+Result of that run: the stranger built the crate for the host and the three bare-metal targets,
+verified the three Kani harnesses, turned all three falsification patches red and ran the fuzz
+target. `cargo test` needed a C linker, the memory measurement needed the `time` package, and the
+Rust 1.88 bare-metal builds needed their targets added, and the README named none of the three. The
+report is [docs/stranger-test-runs/2026-12-23.md](stranger-test-runs/2026-12-23.md), and it holds 19
+findings. The change that records this run fixes findings 9 and 19 and the findings of these issues:
+[#9](https://github.com/partsfoundry/master_boot_record/issues/9), [#10](https://github.com/partsfoundry/master_boot_record/issues/10), [#11](https://github.com/partsfoundry/master_boot_record/issues/11),
+[#12](https://github.com/partsfoundry/master_boot_record/issues/12), [#13](https://github.com/partsfoundry/master_boot_record/issues/13), [#14](https://github.com/partsfoundry/master_boot_record/issues/14),
+[#15](https://github.com/partsfoundry/master_boot_record/issues/15), [#16](https://github.com/partsfoundry/master_boot_record/issues/16), [#17](https://github.com/partsfoundry/master_boot_record/issues/17),
+[#18](https://github.com/partsfoundry/master_boot_record/issues/18), [#20](https://github.com/partsfoundry/master_boot_record/issues/20) and [#21](https://github.com/partsfoundry/master_boot_record/issues/21).
+It leaves finding 14 to [#19](https://github.com/partsfoundry/master_boot_record/issues/19) and findings 7, 13, 17 and 18 to
+[#22](https://github.com/partsfoundry/master_boot_record/issues/22).
