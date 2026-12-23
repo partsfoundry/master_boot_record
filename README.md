@@ -6,9 +6,17 @@
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/master_boot_record/blob/main/Cargo.toml)
 
 The master boot record (MBR) is sector 0 of a disk, four primary partition entries and a two-byte
-signature. This crate parses the MBR, names the logical blocks before the first partition that a
-caller may use as scratch space, and writes and checks the protective MBR a `GPT` disk carries. It
-is `no_std`, allocates nothing, has no `unsafe` and has no dependency.
+signature. This crate parses the MBR, names the logical blocks before the first partition that
+belong to no partition, and writes and checks the protective MBR a `GPT` disk carries. It is
+`no_std`, allocates nothing, has no `unsafe` and has no dependency.
+
+The crate is not published on crates.io. Depend on it with a git dependency in `Cargo.toml`:
+
+```toml
+master_boot_record = { git = "https://github.com/partsfoundry/master_boot_record" }
+```
+
+Read the API documentation with `cargo doc --no-deps`.
 
 ## The contract
 
@@ -19,20 +27,23 @@ is `no_std`, allocates nothing, has no `unsafe` and has no dependency.
   both non-zero, and it contains a logical block only inside its own extent, computed in 64 bits.
 - `PartitionEntry::first_logical_block_address` and `PartitionEntry::logical_block_count` hold the
   partition's extent in the disk's logical blocks, which the Unified Extensible Firmware Interface
-  (UEFI) calls logical block addresses, not 512-byte sectors. The 512-byte record at offset 0 is
-  the MBR sector; a disk of another block size keeps the record at offset 0 and counts entry words
-  in its own logical blocks.
+  (UEFI) numbers by logical block address, not 512-byte sectors. The 512-byte record at offset 0
+  is the MBR sector; a disk of another block size keeps the record at offset 0 and counts entry
+  words in its own logical blocks.
 - `MasterBootRecord::scratch_logical_block_range(want)`: up to `want` logical blocks ending just
   before the first used partition and starting no lower than block 1, as `(first, count)`. It is
   `None` for a protective MBR (a `GPT` disk keeps its header in that gap), a table with no
   partitions, a first partition at block 0 or 1, or a `want` of 0. A caller that gets `None` must
-  refuse to write.
+  refuse to write. The blocks belong to no partition, and that does not make them empty: a
+  bootloader, firmware or other program may use them, so the caller must know that nothing else
+  lives in the gap before writing.
 - `protective::write(sector, block_count)` writes a protective MBR: one record of type `0xEE`
   starting at logical block 1 and covering the disk, its size saturated to `0xFFFFFFFF` when 32 bits
-  cannot hold it. `protective::validate(sector, block_count)` accepts exactly such a record, either
-  size, and refuses a hybrid MBR (a second record with a type and a size) with
-  `protective::Problem::ExtraRecord`. Both take the first 512 bytes of the disk's first block,
-  whatever its block size.
+  cannot hold it. It clears all 512 bytes of `sector` first, erasing the boot code, partition table
+  and disk signature a caller may have read from the disk. `protective::validate(sector,
+  block_count)` accepts exactly such a record, either size, and refuses a hybrid MBR (a second
+  record with a type and a size) with `protective::Problem::ExtraRecord`. Both take the first 512
+  bytes of the disk's first block, whatever its block size.
 
 ## EXAMPLES
 
@@ -65,6 +76,9 @@ falsification patch under `falsifications/` that turns it red at its own asserti
 
 ## Building and testing
 
+Install Rust with [rustup](https://rustup.rs) and a C linker first. On Ubuntu,
+`sudo apt install build-essential` installs the linker.
+
 ```sh
 cargo build
 cargo test
@@ -76,57 +90,73 @@ cargo build --lib --target x86_64-unknown-none
 
 The crate has no feature flags, and `cargo test` runs the host tests and the doctests. The `fuzz/`
 directory holds a cargo-fuzz target that feeds arbitrary bytes to `MasterBootRecord::parse` and
-checks the table's scratch range. Install `cargo-fuzz` and a nightly toolchain, then run it from the
-repository root:
+checks the table's scratch range. Install `cargo-fuzz`, a nightly toolchain and a C++ compiler
+(`sudo apt install build-essential` on Ubuntu), then run it from the repository root. The run has no
+end of its own, so limit it with `-max_total_time`:
 
 ```sh
 cargo install --locked cargo-fuzz
-cargo +nightly fuzz run master_boot_record_parse
+rustup toolchain install nightly
+cargo +nightly fuzz run master_boot_record_parse -- -max_total_time=600
 ```
 
 ### Running the proofs
 
-Install Kani with `cargo install --locked kani-verifier --version 0.68.0`, then run
-`cargo kani setup`. The setup step downloads a model checker, so it needs network access. A full
-`cargo kani` run takes about 30 seconds and peaks at about 0.4 gigabytes of memory;
-measure it with `/usr/bin/time -v cargo kani`. Run one harness with its full path:
+Install [Kani](https://github.com/model-checking/kani) with `cargo install --locked
+kani-verifier --version 0.68.0`, then run `cargo kani setup`. The setup step downloads a model
+checker and installs a nightly Rust toolchain through rustup, so it needs network access. A full
+`cargo kani` run takes about 30 seconds and peaks at about 0.4 gigabytes of memory. On Ubuntu,
+install `time` with `sudo apt install time` before measuring it with `/usr/bin/time -v cargo kani`.
+Run one harness with its full path:
 
 ```sh
 cargo kani --harness verification::the_scratch_range_never_touches_a_partition_or_sector_zero --exact
 ```
 
 A full `cargo kani` run prints warnings about an unstable feature, unsupported constructs,
-`assume(false)` paths, unreachable code and future-compatibility lints. Read its final line
+`assume(false)` paths and unreachable code. Read its final line
 instead: `Complete - 3 successfully verified harnesses, 0 failures, 3 total.` A single-harness run
 ends with `Complete - 1 successfully verified harnesses, 0 failures, 1 total.`
 
 ### Running one falsification patch
 
 Each patch under `falsifications/` weakens one property and turns its harness red. Apply one in a
-compatible checkout and run its harness alone:
+clean checkout of `main`, where the proofs workflow checks that every patch applies, and run its
+harness alone:
 
 ```sh
 git apply falsifications/verification.the_scratch_range_never_touches_a_partition_or_sector_zero.patch
 cargo kani --harness verification::the_scratch_range_never_touches_a_partition_or_sector_zero --exact
-git checkout -- src
+patch -R -p1 --no-backup-if-mismatch < falsifications/verification.the_scratch_range_never_touches_a_partition_or_sector_zero.patch
 ```
 
-Kani prints `VERIFICATION:- FAILED` and names the failing assertion. Restore the source before
-applying another patch. The patches carry `Region:` headers that tie each hunk to its source text,
-and the shared workflow checks them with the template's `falsify.py`.
+Kani prints `VERIFICATION:- FAILED` and names the failing assertion. Revert the patch before
+applying another patch. The shared check workflows live in
+[partsfoundry/crate-workflows](https://github.com/partsfoundry/crate-workflows). The script
+`falsify.py` in its `helpers` folder checks the patches' form and replays them, and needs Python 3.
 
 ## BUGS
 
 - Only the four primary entries are read: the crate does not follow an extended partition's chain
   of logical partitions, and it ignores the cylinder-head-sector fields.
+- The scratch range names logical blocks that belong to no partition, not blocks known to be
+  free: a caller must know that no bootloader or firmware occupies the gap before writing.
 - `protective::validate` accepts the saturated size `0xFFFFFFFF` on any disk, not only on a disk
   too large for 32 bits.
 - The crate owns no I/O: a caller reads sector 0 and writes the scratch range.
 
 ## Minimum Rust version
 
-Rust 1.88. Check it with `rustup toolchain install 1.88 --profile minimal`, then `cargo +1.88
-test` and the three bare-metal builds with `+1.88`.
+Rust 1.88. Check it with:
+
+```sh
+rustup toolchain install 1.88 --profile minimal
+rustup target add --toolchain 1.88 aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x86_64-unknown-none
+cargo +1.88 test
+cargo +1.88 build --lib --target aarch64-unknown-none-softfloat
+cargo +1.88 build --lib --target riscv64imac-unknown-none-elf
+cargo +1.88 build --lib --target x86_64-unknown-none
+```
 
 ## License
 

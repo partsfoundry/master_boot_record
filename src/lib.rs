@@ -11,8 +11,8 @@
 //! range never touches a partition or block 0, for every table.
 //!
 //! The partition entry's start and length words count the disk's logical blocks, which the Unified
-//! Extensible Firmware Interface (UEFI) calls logical block addresses, not 512-byte sectors; the
-//! 512-byte record at offset 0 is the MBR sector.
+//! Extensible Firmware Interface (UEFI) numbers by logical block address, not 512-byte sectors;
+//! the 512-byte record at offset 0 is the MBR sector.
 //!
 //! The [`protective`] module writes and checks the protective MBR a `GPT` disk carries: one record
 //! of type `0xEE` that covers the disk.

@@ -94,10 +94,13 @@ impl MasterBootRecord {
             .min()
     }
 
-    /// **Up to `want` logical blocks that belong to nothing**: `(first, count)`, ending before the
-    /// first used partition, starting no lower than logical block 1, `count` between 1 and `want`.
-    /// `None` for a protective MBR, a table with no partitions, a first partition at block 0 or 1,
-    /// or `want` of 0.
+    /// **Up to `want` logical blocks that belong to no partition**: `(first, count)`, ending before
+    /// the first used partition, starting no lower than logical block 1, `count` between 1 and
+    /// `want`. `None` for a protective MBR, a table with no partitions, a first partition at block 0
+    /// or 1, or `want` of 0.
+    ///
+    /// The blocks may still be in use: a bootloader, firmware or other program may keep data there,
+    /// so the caller must know that nothing else lives in the gap before writing.
     ///
     /// # Examples
     ///
