@@ -16,7 +16,8 @@ The crate is not published on crates.io. Depend on it with a git dependency in `
 master_boot_record = { git = "https://github.com/partsfoundry/master_boot_record" }
 ```
 
-Read the API documentation with `cargo doc --no-deps`.
+Read the API documentation with `cargo doc --no-deps` in a checkout of this repository, or with
+`cargo doc` in a crate that depends on it.
 
 ## The contract
 
