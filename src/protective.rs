@@ -78,6 +78,9 @@ impl core::error::Error for Problem {}
 /// Write a protective MBR for a disk of `block_count` logical blocks into the first 512 bytes of its
 /// first block.
 ///
+/// It clears all 512 bytes of `sector` first, erasing any boot code, partition table and disk
+/// signature they hold.
+///
 /// The size field is 32 bits, so on a disk larger than 2 TiB (at 512-byte blocks) it cannot hold
 /// the truth and the convention is `0xFFFFFFFF`. That is the one place this format admits it is a
 /// fiction.
@@ -93,9 +96,8 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
     sector.fill(0);
     let r = &mut sector[RECORDS..RECORDS + 16];
     r[OPERATING_SYSTEM_TYPE] = PROTECTIVE_OPERATING_SYSTEM_TYPE;
-    // The cylinder-head-sector fields stay at the maximum this crate can express: 0x000200 is
-    // "cylinder 0, head 0, sector 2", which is sector 1, and 0xFFFFFF is the standard "beyond
-    // cylinder-head-sector" marker.
+    // The cylinder-head-sector start field is 0x000200 ("cylinder 0, head 0, sector 2", which is
+    // sector 1), and the end field is 0xFFFFFF, the standard "beyond cylinder-head-sector" marker.
     r[1..4].copy_from_slice(&[0x00, 0x02, 0x00]);
     r[5..8].copy_from_slice(&[0xFF, 0xFF, 0xFF]);
     r[START_LOGICAL_BLOCK_ADDRESS..START_LOGICAL_BLOCK_ADDRESS + 4]

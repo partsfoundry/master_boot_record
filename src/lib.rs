@@ -1,4 +1,6 @@
-//! **Where on a card a write cannot hurt: the MBR, and the gap before its first partition.** The
+//! **The master boot record, and the gap before its first partition.** The gap belongs to no
+//! partition, but a bootloader or firmware may use it, so a caller must know that nothing else lives
+//! there before writing. The
 //! master boot record (`master_boot_record`, the standard term for sector 0 of a disk) is sector 0 of
 //! a disk, with four primary partition entries and a two-byte signature. This crate parses it and,
 //! from it, names the logical blocks that belong to no partition. The `VisionFive` 2 boots from its
@@ -11,8 +13,8 @@
 //! range never touches a partition or block 0, for every table.
 //!
 //! The partition entry's start and length words count the disk's logical blocks, which the Unified
-//! Extensible Firmware Interface (UEFI) calls logical block addresses, not 512-byte sectors; the
-//! 512-byte record at offset 0 is the MBR sector.
+//! Extensible Firmware Interface (UEFI) numbers by logical block address, not 512-byte sectors;
+//! the 512-byte record at offset 0 is the MBR sector.
 //!
 //! The [`protective`] module writes and checks the protective MBR a `GPT` disk carries: one record
 //! of type `0xEE` that covers the disk.
