@@ -1,8 +1,9 @@
 # Contributing
 
 Issues first: the bug report and feature request forms are the front door, and blank issues are
-off so a report lands in a shape somebody can act on. Changes go through pull requests; the
-shared workflows are the gate, and a red job names its own fix.
+off so a report lands in a shape somebody can act on. Changes go through pull requests; the shared
+workflows of [partsfoundry/crate-workflows](https://github.com/partsfoundry/crate-workflows) are
+the gate, and a red job names its own fix.
 
 ## Who contributes
 
@@ -29,21 +30,48 @@ request names another lane owner than the worktree's `lane.owner`; they allow wh
 unset, as in a contributor's checkout. The hooks run only in your local checkout, and no pull
 request check depends on them.
 
+## Before you open a pull request
+
+Run these from the repository root:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo doc --no-deps
+```
+
+Run the proof harnesses as [Running the proofs](README.md#running-the-proofs) shows, and replay
+a falsification patch as
+[Running one falsification patch](README.md#running-one-falsification-patch) shows. With Kani
+installed and a checkout of
+[partsfoundry/crate-workflows](https://github.com/partsfoundry/crate-workflows) at
+`../crate-workflows`, its helper runs the form check and replays every patch:
+
+```sh
+python3 ../crate-workflows/helpers/falsify.py --manifest-path Cargo.toml --check --exact-patches --require-regions
+python3 ../crate-workflows/helpers/falsify.py --manifest-path Cargo.toml --shard 0/1
+```
+
 ## What the gates will ask of a change
 
 - The crate stays `no_std`-friendly, dual licensed `MIT OR Apache-2.0`, and free of vocabulary
-  from any other tree (the `standalone` job reads for it).
+  from any other tree (the [`standalone` job][check] reads for it).
 - A proof harness carries a falsification patch, or a reason of at least 200 characters that it
   cannot.
 - A dependency new to the graph holds the pull request until a maintainer approves it, and so does a
-  breaking change against the last release. The hold check stays red until the maintainer clears
-  the hold.
+  breaking change against the last release. The [hold check][hold] stays red until the maintainer
+  clears the hold.
 - Standing approval: `libfuzzer-sys` 0.4 is approved in advance as a dependency of the unpublished
   `fuzz/` crate (the cargo-fuzz layout) of any crate repository of this organization, and nowhere
   else, and so is that crate's path dependency on the crate it tests. A crate's own `Cargo.toml`
-  never gets it. The labeler skips both only in a `fuzz/Cargo.toml` whose package sets
+  never gets it. The [labeler][label] skips both only in a `fuzz/Cargo.toml` whose package sets
   `publish = false` and `[package.metadata] cargo-fuzz = true`, for `libfuzzer-sys` from crates.io at a
   requirement inside 0.4 and a path dependency on `..` named as that crate; any other dependency
   there holds the pull request like the rest. Its license, `(MIT OR Apache-2.0) AND` the
   National Center for Supercomputing Applications (NCSA) license, needs no `deny.toml` exception
   while `fuzz/` is a workspace of its own, because the supply-chain job reads the crate's manifest only.
+
+[check]: https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml
+[hold]: https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/hold.yml
+[label]: https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/label.yml
