@@ -13,6 +13,7 @@ harness, and both halves are interesting.
 
 ## Supported versions
 
-One line: the newest release. The shared workflows fail a call at an older template release, and
- Dependabot proposes the crate's dependencies weekly, 7 days after each release and a security fix
-at once, so a fix lands as a version bump you can take.
+Until the first release on crates.io, the supported version is the newest commit on `main`. A fix
+lands as a commit there. A git dependency that names no revision takes it with `cargo update`, and
+one pinned to a revision or a tag takes it when the pin moves. The crate has no dependency, so
+Dependabot proposes only updates to the workflow action pins.
