@@ -31,9 +31,12 @@ const START_LOGICAL_BLOCK_ADDRESS: usize = 8;
 const SIZE_BLOCKS: usize = 12;
 
 /// What is wrong with a protective MBR.
+///
+/// Name: ratified 2026-12-26 (UTC). Renamed from `Problem` before the first publish; the
+/// ruling is [partsfoundry/master_boot_record#24](https://github.com/partsfoundry/master_boot_record/issues/24#issuecomment-8081082186).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
-pub enum Problem {
+pub enum ValidateError {
     /// The `0x55AA` at offset 510 is missing. Not an MBR at all.
     Signature,
     /// No partition record of type `0xEE`. A disk with a real MBR partition table and no `GPT`.
@@ -55,25 +58,27 @@ pub enum Problem {
     SizeBlocks(u32),
 }
 
-impl core::fmt::Display for Problem {
+impl core::fmt::Display for ValidateError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Problem::Signature => f.write_str("the 0x55AA signature is missing"),
-            Problem::NoProtectiveRecord => f.write_str("no record has the protective type 0xEE"),
-            Problem::ExtraRecord { index } => {
+            ValidateError::Signature => f.write_str("the 0x55AA signature is missing"),
+            ValidateError::NoProtectiveRecord => {
+                f.write_str("no record has the protective type 0xEE")
+            }
+            ValidateError::ExtraRecord { index } => {
                 write!(f, "record {index} is a second partition: a hybrid MBR")
             }
-            Problem::StartLogicalBlockAddress(n) => {
+            ValidateError::StartLogicalBlockAddress(n) => {
                 write!(f, "the protective record starts at LBA {n}, not 1")
             }
-            Problem::SizeBlocks(n) => {
+            ValidateError::SizeBlocks(n) => {
                 write!(f, "the protective record covers {n} blocks, not the disk")
             }
         }
     }
 }
 
-impl core::error::Error for Problem {}
+impl core::error::Error for ValidateError {}
 
 /// Write a protective MBR for a disk of `block_count` logical blocks into the first 512 bytes of its
 /// first block.
@@ -111,7 +116,7 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 /// `block_count` logical blocks.
 ///
 /// A **hybrid MBR**, where records 2 to 4 also describe partitions so that a system that does not
-/// know `GPT` can boot from them, is rejected ([`Problem::ExtraRecord`]), except that a record with
+/// know `GPT` can boot from them, is rejected ([`ValidateError::ExtraRecord`]), except that a record with
 /// a size of zero may be ignored by a reader (UEFI 2.10 section 5.2.1) and is not counted. A hybrid
 /// MBR is a real thing people do (Boot Camp made a generation of them) and it is also the format's
 /// worst failure mode: two descriptions of one disk, maintained by two different tools, silently
@@ -120,10 +125,10 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 ///
 /// # Errors
 ///
-/// The first [`Problem`] found, in the order the variants are declared.
-pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), Problem> {
+/// The first [`ValidateError`] found, in the order the variants are declared.
+pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), ValidateError> {
     if sector[SIGNATURE] != 0x55 || sector[SIGNATURE + 1] != 0xAA {
-        return Err(Problem::Signature);
+        return Err(ValidateError::Signature);
     }
 
     // Find the protective record first, then complain about anything beside it. Done in that
@@ -136,7 +141,7 @@ pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), Problem> {
     };
     let Some(i) = (0..4).find(|&i| operating_system_type(i) == PROTECTIVE_OPERATING_SYSTEM_TYPE)
     else {
-        return Err(Problem::NoProtectiveRecord);
+        return Err(ValidateError::NoProtectiveRecord);
     };
     // A record whose size is zero may be ignored (UEFI 2.10 section 5.2.1), so a typed record with
     // no blocks is noise and not a second description of the disk.
@@ -144,19 +149,19 @@ pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), Problem> {
     if let Some(extra) =
         (0..4).find(|&j| j != i && operating_system_type(j) != 0x00 && size_of(j) != 0)
     {
-        return Err(Problem::ExtraRecord { index: extra });
+        return Err(ValidateError::ExtraRecord { index: extra });
     }
 
     let start = word(RECORDS + i * 16 + START_LOGICAL_BLOCK_ADDRESS);
     if start != 1 {
-        return Err(Problem::StartLogicalBlockAddress(start));
+        return Err(ValidateError::StartLogicalBlockAddress(start));
     }
     let size = size_of(i);
     // Either the exact remainder of the disk or the saturated marker. Both are in the wild:
     // sgdisk and macOS both write the exact value on a small disk, and everybody writes
     // 0xFFFFFFFF once the disk is too big to describe.
     if size != protective_size(block_count) && size != u32::MAX {
-        return Err(Problem::SizeBlocks(size));
+        return Err(ValidateError::SizeBlocks(size));
     }
     Ok(())
 }
@@ -188,17 +193,17 @@ mod tests {
     }
 
     #[test]
-    fn each_problem_is_named() {
+    fn each_validate_error_is_named() {
         let mut good = [0u8; 512];
         write(&mut good, 100);
 
         let mut s = good;
         s[511] = 0;
-        assert_eq!(validate(&s, 100), Err(Problem::Signature));
+        assert_eq!(validate(&s, 100), Err(ValidateError::Signature));
 
         let mut s = good;
         s[RECORDS + OPERATING_SYSTEM_TYPE] = 0x83;
-        assert_eq!(validate(&s, 100), Err(Problem::NoProtectiveRecord));
+        assert_eq!(validate(&s, 100), Err(ValidateError::NoProtectiveRecord));
 
         let mut s = good;
         s[RECORDS + 16 + OPERATING_SYSTEM_TYPE] = 0x0b;
@@ -208,13 +213,19 @@ mod tests {
             "a typed record with no size is ignored"
         );
         s[RECORDS + 16 + SIZE_BLOCKS] = 1;
-        assert_eq!(validate(&s, 100), Err(Problem::ExtraRecord { index: 1 }));
+        assert_eq!(
+            validate(&s, 100),
+            Err(ValidateError::ExtraRecord { index: 1 })
+        );
 
         let mut s = good;
         s[RECORDS + START_LOGICAL_BLOCK_ADDRESS] = 2;
-        assert_eq!(validate(&s, 100), Err(Problem::StartLogicalBlockAddress(2)));
+        assert_eq!(
+            validate(&s, 100),
+            Err(ValidateError::StartLogicalBlockAddress(2))
+        );
 
-        assert_eq!(validate(&good, 101), Err(Problem::SizeBlocks(99)));
+        assert_eq!(validate(&good, 101), Err(ValidateError::SizeBlocks(99)));
         let mut s = good;
         s[RECORDS + SIZE_BLOCKS..RECORDS + SIZE_BLOCKS + 4].copy_from_slice(&[0xFF; 4]);
         assert_eq!(
@@ -235,31 +246,34 @@ mod tests {
         s[SIGNATURE..].copy_from_slice(&good[SIGNATURE..]);
         assert_eq!(validate(&s, 100), Ok(()));
         s[RECORDS + 16 + START_LOGICAL_BLOCK_ADDRESS] = 3;
-        assert_eq!(validate(&s, 100), Err(Problem::StartLogicalBlockAddress(3)));
+        assert_eq!(
+            validate(&s, 100),
+            Err(ValidateError::StartLogicalBlockAddress(3))
+        );
     }
 
     #[test]
-    fn each_problem_says_what_it_is() {
+    fn each_validate_error_says_what_it_is() {
         extern crate std;
         use std::string::ToString;
         assert_eq!(
-            Problem::Signature.to_string(),
+            ValidateError::Signature.to_string(),
             "the 0x55AA signature is missing"
         );
         assert_eq!(
-            Problem::NoProtectiveRecord.to_string(),
+            ValidateError::NoProtectiveRecord.to_string(),
             "no record has the protective type 0xEE"
         );
         assert_eq!(
-            Problem::ExtraRecord { index: 2 }.to_string(),
+            ValidateError::ExtraRecord { index: 2 }.to_string(),
             "record 2 is a second partition: a hybrid MBR"
         );
         assert_eq!(
-            Problem::StartLogicalBlockAddress(5).to_string(),
+            ValidateError::StartLogicalBlockAddress(5).to_string(),
             "the protective record starts at LBA 5, not 1"
         );
         assert_eq!(
-            Problem::SizeBlocks(7).to_string(),
+            ValidateError::SizeBlocks(7).to_string(),
             "the protective record covers 7 blocks, not the disk"
         );
     }

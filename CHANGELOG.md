@@ -6,6 +6,8 @@ sentence beside it.
 ## Unreleased
 
 - First version.
+- Rename the public error type `protective::Problem` to `protective::ValidateError` before the
+  first publish, with no alias for the old name.
 
 ## BUGS
 
