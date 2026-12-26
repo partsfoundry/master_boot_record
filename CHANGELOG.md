@@ -8,6 +8,8 @@ sentence beside it.
 - First version.
 - Rename the public error type `protective::Problem` to `protective::ValidateError` before the
   first publish, with no alias for the old name.
+- Rename the variant `protective::ValidateError::ExtraRecord` to `DuplicateRecord` before the first
+  publish, with no alias for the old name. It keeps its `index` field.
 
 ## BUGS
 
