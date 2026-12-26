@@ -43,9 +43,9 @@ pub enum ValidateError {
     NoProtectiveRecord,
     /// A second non-empty record beside the protective one: a **hybrid MBR**, where the same disk
     /// is described twice and the two descriptions can disagree. Refused deliberately; see
-    /// [`validate`].
-    ExtraRecord {
-        /// The zero-based index of the extra record among the four.
+    /// [`validate`]. The two records need not be equal.
+    DuplicateRecord {
+        /// The zero-based index of the second record among the four.
         index: usize,
     },
     /// The protective record does not start at logical block 1, so it does not cover the `GPT` it
@@ -65,7 +65,7 @@ impl core::fmt::Display for ValidateError {
             ValidateError::NoProtectiveRecord => {
                 f.write_str("no record has the protective type 0xEE")
             }
-            ValidateError::ExtraRecord { index } => {
+            ValidateError::DuplicateRecord { index } => {
                 write!(f, "record {index} is a second partition: a hybrid MBR")
             }
             ValidateError::StartLogicalBlockAddress(n) => {
@@ -116,12 +116,12 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 /// `block_count` logical blocks.
 ///
 /// A **hybrid MBR**, where records 2 to 4 also describe partitions so that a system that does not
-/// know `GPT` can boot from them, is rejected ([`ValidateError::ExtraRecord`]), except that a record with
-/// a size of zero may be ignored by a reader (UEFI 2.10 section 5.2.1) and is not counted. A hybrid
-/// MBR is a real thing people do (Boot Camp made a generation of them) and it is also the format's
-/// worst failure mode: two descriptions of one disk, maintained by two different tools, silently
-/// diverging. Refusing it is a decision rather than an omission, and the error names it so the
-/// message can say so.
+/// know `GPT` can boot from them, is rejected ([`ValidateError::DuplicateRecord`]), except that a
+/// record with a size of zero may be ignored by a reader (UEFI 2.10 section 5.2.1) and is not
+/// counted. A hybrid MBR is a real thing people do (Boot Camp made a generation of them) and it is
+/// also the format's worst failure mode: two descriptions of one disk, maintained by two different
+/// tools, silently diverging. Refusing it is a decision rather than an omission, and the error
+/// names it so the message can say so.
 ///
 /// # Errors
 ///
@@ -149,7 +149,7 @@ pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), ValidateErro
     if let Some(extra) =
         (0..4).find(|&j| j != i && operating_system_type(j) != 0x00 && size_of(j) != 0)
     {
-        return Err(ValidateError::ExtraRecord { index: extra });
+        return Err(ValidateError::DuplicateRecord { index: extra });
     }
 
     let start = word(RECORDS + i * 16 + START_LOGICAL_BLOCK_ADDRESS);
@@ -215,7 +215,7 @@ mod tests {
         s[RECORDS + 16 + SIZE_BLOCKS] = 1;
         assert_eq!(
             validate(&s, 100),
-            Err(ValidateError::ExtraRecord { index: 1 })
+            Err(ValidateError::DuplicateRecord { index: 1 })
         );
 
         let mut s = good;
@@ -265,7 +265,7 @@ mod tests {
             "no record has the protective type 0xEE"
         );
         assert_eq!(
-            ValidateError::ExtraRecord { index: 2 }.to_string(),
+            ValidateError::DuplicateRecord { index: 2 }.to_string(),
             "record 2 is a second partition: a hybrid MBR"
         );
         assert_eq!(
