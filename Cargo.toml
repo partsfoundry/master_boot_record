@@ -1,6 +1,6 @@
 [package]
 name = "master_boot_record"
-version = "0.1.0"
+version = "0.1.0-pre.1"
 edition = "2024"
 rust-version = "1.88"
 description = "The master boot record (MBR) as pure computation: parse sector 0, find the scratch logical blocks before the first partition, and write and check a protective MBR, with Kani-proven bounds"
@@ -9,7 +9,7 @@ repository = "https://github.com/partsfoundry/master_boot_record"
 readme = "README.md"
 keywords = ["no-std", "mbr", "partition-table", "kani"]
 categories = ["no-std", "embedded", "filesystem", "parser-implementations"]
-publish = false     # not published; no tag and no release
+publish = false     # not published; held until the maintainers decide the first release
 include = ["src/**", "falsifications/**", "README.md", "LICENSE-*"]
 
 # The master boot record, as pure computation: sector 0 in, four partition entries out, and from
