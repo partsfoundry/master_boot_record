@@ -1,7 +1,7 @@
 Falsifies `master_boot_record::verification::the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes`.
 
 The defect: an entry's length is read from the same four bytes as its start, so every partition is
-reported as long as its first logical block address. A write test or a filesystem walk would then
+reported as long as its first logical block address. A caller or a filesystem walk would then
 believe a partition ends where it does not.
 
 Expected to fail: the harness's assertion that `entry.logical_block_count` equals the little-endian

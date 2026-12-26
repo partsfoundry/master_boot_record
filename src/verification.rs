@@ -4,7 +4,7 @@
 use super::*;
 
 /// Falsification: replayable `falsifications/verification.the_scratch_range_never_touches_a_partition_or_sector_zero.patch`
-/// No partition table makes the write test's range touch a partition or logical block 0.
+/// No partition table makes a caller's scratch range touch a partition or logical block 0.
 #[kani::proof]
 #[kani::unwind(5)]
 fn the_scratch_range_never_touches_a_partition_or_sector_zero() {

@@ -1,8 +1,9 @@
 Falsifies `master_boot_record::verification::the_scratch_range_never_touches_a_partition_or_sector_zero`.
 
 The defect: the scratch range is computed one logical block too late, so it ends ON the first
-partition's first logical block instead of just before it. On the VisionFive 2's card that block is
-the FAT32 boot sector, and the write test would overwrite it with a pattern before restoring it.
+partition's first logical block instead of just before it. On a VisionFive 2 boot card that block is
+the FAT32 boot sector, and a caller that writes the scratch range would overwrite it with a pattern
+before restoring it.
 
 Expected to fail: the harness's `assert!(!e.contains(block))`, on any table with a used entry
 starting at 2 or above and `k == count - 1`.
