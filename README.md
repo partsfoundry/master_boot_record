@@ -43,8 +43,8 @@ Read the API documentation with `cargo doc --no-deps` in a checkout of this repo
   cannot hold it. It clears all 512 bytes of `sector` first, erasing the boot code, partition table
   and disk signature a caller may have read from the disk. `protective::validate(sector,
   block_count)` accepts exactly such a record, either size, and refuses a hybrid MBR (a second
-  record with a type and a size) with `protective::Problem::ExtraRecord`. Both take the first 512
-  bytes of the disk's first block, whatever its block size.
+  record with a type and a size) with `protective::ValidateError::ExtraRecord`. Both take the first
+  512 bytes of the disk's first block, whatever its block size.
 
 ## EXAMPLES
 
