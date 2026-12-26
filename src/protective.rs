@@ -32,7 +32,7 @@ const SIZE_BLOCKS: usize = 12;
 
 /// What is wrong with a protective MBR.
 ///
-/// Name: ratified 2026-12-26 (UTC). Renamed from `Problem` before the first publish; the
+/// Name: ratified 2026-12-26 (UTC). Refused `Problem` (an error type's name ends in `Error`). The
 /// ruling is [partsfoundry/master_boot_record#24](https://github.com/partsfoundry/master_boot_record/issues/24#issuecomment-8081082186).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
