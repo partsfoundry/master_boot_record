@@ -104,7 +104,7 @@ impl MasterBootRecord {
     ///
     /// # Examples
     ///
-    /// A write test on the `VisionFive` 2's boot card may only land before the first partition:
+    /// A caller may write to a `VisionFive` 2 boot card only before the first partition:
     ///
     /// ```
     /// use master_boot_record::{PartitionEntry, MasterBootRecord};
