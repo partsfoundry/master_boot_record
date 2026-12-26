@@ -34,3 +34,8 @@ pub use record::{MasterBootRecord, PartitionEntry};
 
 #[cfg(kani)]
 mod verification;
+
+// Compile the README's EXAMPLES block as a doctest without adding it to the API docs.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+const _: () = ();
