@@ -41,8 +41,11 @@ fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
 fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes() {
     let sector: [u8; 512] = kani::any();
     let parsed = MasterBootRecord::parse(&sector);
-    assert!(parsed.is_some() == (sector[510] == 0x55 && sector[511] == 0xaa));
-    if let Some(table) = parsed {
+    assert!(parsed.is_ok() == (sector[510] == 0x55 && sector[511] == 0xaa));
+    if let Err(e) = parsed {
+        assert!(e.found() == [sector[510], sector[511]]);
+    }
+    if let Ok(table) = parsed {
         let mut i = 0;
         while i < 4 {
             let at = 446 + 16 * i;

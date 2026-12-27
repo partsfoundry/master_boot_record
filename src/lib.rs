@@ -30,7 +30,7 @@ pub(crate) const MASTER_BOOT_RECORD_SIGNATURE: [u8; 2] = [0x55, 0xaa];
 pub mod protective;
 mod record;
 
-pub use record::{MasterBootRecord, PartitionEntry};
+pub use record::{MasterBootRecord, PartitionEntry, SignatureError};
 
 #[cfg(kani)]
 mod verification;

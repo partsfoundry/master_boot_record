@@ -30,7 +30,7 @@ fuzz_target!(|data: &[u8]| {
         sector[511] = 0xaa;
     }
 
-    let Some(table) = MasterBootRecord::parse(&sector) else {
+    let Ok(table) = MasterBootRecord::parse(&sector) else {
         return;
     };
     assert_eq!(sector[510..], [0x55, 0xaa]);

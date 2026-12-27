@@ -21,9 +21,10 @@ Read the API documentation with `cargo doc --no-deps` in a checkout of this repo
 
 ## The contract
 
-- `MasterBootRecord::parse(sector)` reads the 512-byte record at sector 0, or returns `None`
-  without the `0x55 0xaa` signature. Each entry is its type byte and two little-endian words, read
-  from that entry's own offsets.
+- `MasterBootRecord::parse(sector)` reads the 512-byte record at sector 0 and returns the table, or
+  `SignatureError` without the `0x55 0xaa` signature; `found()` gives the two bytes it read. Each
+  entry is its type byte and two little-endian words, read from that entry's own offsets, and
+  `entries()` returns all four.
 - `PartitionEntry::is_used` and `contains`: an entry counts as used when its type and length are
   both non-zero, and it contains a logical block only inside its own extent, computed in 64 bits.
 - `PartitionEntry::first_logical_block_address()` and `PartitionEntry::logical_block_count()` give
@@ -51,15 +52,18 @@ Read the API documentation with `cargo doc --no-deps` in a checkout of this repo
 ```rust
 use master_boot_record::MasterBootRecord;
 
-let mut sector = [0u8; 512];
-sector[446 + 4] = 0x0b; // a FAT32 partition
-sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
-sector[446 + 12..446 + 16].copy_from_slice(&61_000_000u32.to_le_bytes());
-sector[510] = 0x55;
-sector[511] = 0xaa;
-let table = MasterBootRecord::parse(&sector).unwrap();
-// Eight logical blocks ending just before the partition.
-assert_eq!(table.scratch_logical_block_range(8), Some((2040, 8)));
+fn main() -> Result<(), Box<dyn core::error::Error>> {
+    let mut sector = [0u8; 512];
+    sector[446 + 4] = 0x0b; // a FAT32 partition
+    sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+    sector[446 + 12..446 + 16].copy_from_slice(&61_000_000u32.to_le_bytes());
+    sector[510] = 0x55;
+    sector[511] = 0xaa;
+    let table = MasterBootRecord::parse(&sector)?;
+    // Eight logical blocks ending just before the partition.
+    assert_eq!(table.scratch_logical_block_range(8), Some((2040, 8)));
+    Ok(())
+}
 ```
 
 ## What is proven
