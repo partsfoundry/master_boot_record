@@ -26,8 +26,8 @@ Read the API documentation with `cargo doc --no-deps` in a checkout of this repo
   from that entry's own offsets.
 - `PartitionEntry::is_used` and `contains`: an entry counts as used when its type and length are
   both non-zero, and it contains a logical block only inside its own extent, computed in 64 bits.
-- `PartitionEntry::first_logical_block_address` and `PartitionEntry::logical_block_count` hold the
-  partition's extent in the disk's logical blocks, which the Unified Extensible Firmware Interface
+- `PartitionEntry::first_logical_block_address()` and `PartitionEntry::logical_block_count()` give
+  the partition's extent in the disk's logical blocks, which the Unified Extensible Firmware Interface
   (UEFI) numbers by logical block address, not 512-byte sectors. The 512-byte record at offset 0
   is the MBR sector; a disk of another block size keeps the record at offset 0 and counts entry
   words in its own logical blocks.

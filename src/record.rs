@@ -8,16 +8,36 @@ use crate::protective::PROTECTIVE_OPERATING_SYSTEM_TYPE;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PartitionEntry {
     /// The type byte; 0 is an unused entry.
-    pub kind: u8,
+    pub(crate) kind: u8,
     /// First logical block address of the partition.
     #[doc(alias = "StartingLBA")]
-    pub first_logical_block_address: u32,
+    pub(crate) first_logical_block_address: u32,
     /// Number of logical blocks in the partition.
     #[doc(alias = "SizeInLBA")]
-    pub logical_block_count: u32,
+    pub(crate) logical_block_count: u32,
 }
 
 impl PartitionEntry {
+    /// The type byte; 0 is an unused entry.
+    #[must_use]
+    pub const fn kind(&self) -> u8 {
+        self.kind
+    }
+
+    /// First logical block address of the partition.
+    #[doc(alias = "StartingLBA")]
+    #[must_use]
+    pub const fn first_logical_block_address(&self) -> u32 {
+        self.first_logical_block_address
+    }
+
+    /// Number of logical blocks in the partition.
+    #[doc(alias = "SizeInLBA")]
+    #[must_use]
+    pub const fn logical_block_count(&self) -> u32 {
+        self.logical_block_count
+    }
+
     /// Is this entry a partition at all? Unused entries are type 0 or zero length.
     #[must_use]
     pub const fn is_used(&self) -> bool {
@@ -39,10 +59,16 @@ impl PartitionEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MasterBootRecord {
     /// Entries 0 to 3, as on disk.
-    pub entries: [PartitionEntry; 4],
+    pub(crate) entries: [PartitionEntry; 4],
 }
 
 impl MasterBootRecord {
+    /// Entries 0 to 3, as on disk.
+    #[must_use]
+    pub const fn entries(&self) -> &[PartitionEntry; 4] {
+        &self.entries
+    }
+
     /// **Parse sector 0**, or `None` without the signature.
     ///
     /// ```
@@ -55,7 +81,7 @@ impl MasterBootRecord {
     /// s[510] = 0x55;
     /// s[511] = 0xaa;
     /// let mbr = MasterBootRecord::parse(&s).unwrap();
-    /// assert_eq!(mbr.entries[0].first_logical_block_address, 2048);
+    /// assert_eq!(mbr.entries()[0].first_logical_block_address(), 2048);
     /// // Eight logical blocks ending just before the partition.
     /// assert_eq!(mbr.scratch_logical_block_range(8), Some((2040, 8)));
     /// ```
@@ -107,22 +133,20 @@ impl MasterBootRecord {
     /// A caller may write to a `VisionFive` 2 boot card only before the first partition:
     ///
     /// ```
-    /// use master_boot_record::{PartitionEntry, MasterBootRecord};
+    /// use master_boot_record::MasterBootRecord;
     ///
-    /// let fat = PartitionEntry {
-    ///     kind: 0x0b,
-    ///     first_logical_block_address: 2048,
-    ///     logical_block_count: 1 << 20,
-    /// };
-    /// let mbr = MasterBootRecord {
-    ///     entries: [
-    ///         fat,
-    ///         PartitionEntry::default(),
-    ///         PartitionEntry::default(),
-    ///         PartitionEntry::default(),
-    ///     ],
-    /// };
-    /// assert_eq!(mbr.scratch_logical_block_range(8), Some((2040, 8)));
+    /// let mut sector = [0u8; 512];
+    /// sector[446 + 4] = 0x0b;
+    /// sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+    /// sector[446 + 12..446 + 16].copy_from_slice(&(1u32 << 20).to_le_bytes());
+    /// sector[510] = 0x55;
+    /// sector[511] = 0xaa;
+    /// assert_eq!(
+    ///     MasterBootRecord::parse(&sector)
+    ///         .unwrap()
+    ///         .scratch_logical_block_range(8),
+    ///     Some((2040, 8))
+    /// );
     /// ```
     #[must_use]
     pub fn scratch_logical_block_range(&self, want: u32) -> Option<(u32, u32)> {
@@ -233,9 +257,14 @@ mod tests {
         let mut s = sector(&[(0, 0, 0), (0x83, 0x1234_5678, 0x0abc_def0)]);
         // CHS end address bytes (offsets 5 to 7) set, so a misplaced read cannot pass by zeros.
         s[446 + 16 + 5..446 + 16 + 8].copy_from_slice(&[0xfe, 0xff, 0xff]);
-        let e = MasterBootRecord::parse(&s).unwrap().entries[1];
+        let table = MasterBootRecord::parse(&s).unwrap();
+        let e = table.entries()[1];
         assert_eq!(
-            (e.kind, e.first_logical_block_address, e.logical_block_count),
+            (
+                e.kind(),
+                e.first_logical_block_address(),
+                e.logical_block_count()
+            ),
             (0x83, 0x1234_5678, 0x0abc_def0)
         );
     }

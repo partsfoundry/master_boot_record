@@ -182,10 +182,13 @@ mod tests {
             write(&mut sector, blocks);
             assert_eq!(validate(&sector, blocks), Ok(()));
             let parsed = crate::MasterBootRecord::parse(&sector).unwrap();
-            assert_eq!(parsed.entries[0].kind, PROTECTIVE_OPERATING_SYSTEM_TYPE);
-            assert_eq!(parsed.entries[0].first_logical_block_address, 1);
             assert_eq!(
-                parsed.entries[0].logical_block_count,
+                parsed.entries()[0].kind(),
+                PROTECTIVE_OPERATING_SYSTEM_TYPE
+            );
+            assert_eq!(parsed.entries()[0].first_logical_block_address(), 1);
+            assert_eq!(
+                parsed.entries()[0].logical_block_count(),
                 protective_size(blocks)
             );
             assert_eq!(parsed.scratch_logical_block_range(8), None);

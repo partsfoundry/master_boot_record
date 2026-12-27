@@ -37,15 +37,15 @@ fuzz_target!(|data: &[u8]| {
 
     // Each entry comes from its own sixteen bytes: the type at offset 4, the first logical block
     // address at 8 and the count at 12, little-endian.
-    for (index, entry) in table.entries.iter().enumerate() {
+    for (index, entry) in table.entries().iter().enumerate() {
         let bytes = &sector[ENTRY_TABLE_OFFSET_BYTES + index * ENTRY_BYTES..][..ENTRY_BYTES];
-        assert_eq!(entry.kind, bytes[4]);
+        assert_eq!(entry.kind(), bytes[4]);
         assert_eq!(
-            entry.first_logical_block_address,
+            entry.first_logical_block_address(),
             u32::from_le_bytes(bytes[8..12].try_into().unwrap())
         );
         assert_eq!(
-            entry.logical_block_count,
+            entry.logical_block_count(),
             u32::from_le_bytes(bytes[12..16].try_into().unwrap())
         );
     }
@@ -56,8 +56,8 @@ fuzz_target!(|data: &[u8]| {
         assert!(first >= 1);
         assert!((1..=wanted).contains(&count));
         let end = first + count;
-        for entry in table.entries.iter().filter(|entry| entry.is_used()) {
-            assert!(end <= entry.first_logical_block_address);
+        for entry in table.entries().iter().filter(|entry| entry.is_used()) {
+            assert!(end <= entry.first_logical_block_address());
             assert!(!entry.contains(u64::from(first)));
         }
     }
