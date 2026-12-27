@@ -11,7 +11,7 @@ Region: 1 src/protective.rs - sha256:51b64114bf6c9c4cce0a6afc6c16ddb148866bb1d67
 diff --git a/src/protective.rs b/src/protective.rs
 --- a/src/protective.rs
 +++ b/src/protective.rs
-@@ -147,7 +147,7 @@
+@@ -175,7 +175,7 @@
      // no blocks is noise and not a second description of the disk.
      let size_of = |j: usize| word(RECORDS + j * 16 + SIZE_BLOCKS);
      if let Some(extra) =
