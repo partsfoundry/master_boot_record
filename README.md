@@ -32,13 +32,14 @@ Read the API documentation with `cargo doc --no-deps` in a checkout of this repo
   (UEFI) numbers by logical block address, not 512-byte sectors. The 512-byte record at offset 0
   is the MBR sector; a disk of another block size keeps the record at offset 0 and counts entry
   words in its own logical blocks.
-- `MasterBootRecord::scratch_logical_block_range(want)`: up to `want` logical blocks ending just
-  before the first used partition and starting no lower than block 1, as `(first, count)`. It is
-  `None` for a protective MBR (a `GPT` disk keeps its header in that gap), a table with no
-  partitions, a first partition at block 0 or 1, or a `want` of 0. A caller that gets `None` must
-  refuse to write. The blocks belong to no partition, and that does not make them empty: a
-  bootloader, firmware or other program may use them, so the caller must know that nothing else
-  lives in the gap before writing.
+- `MasterBootRecord::scratch_logical_block_range(maximum_logical_blocks)`: up to that many logical
+  blocks ending just before the first used partition and starting no lower than block 1, as a
+  `ScratchRange`. It returns a `ScratchRangeError` that names the refusal: a request for zero
+  blocks, a protective MBR (a `GPT` disk keeps its header in that gap), a table with no used
+  partition, or a first partition at block 0 or 1. A caller that gets an error must refuse to
+  write. The blocks belong to no partition, and that does not make them empty: a bootloader,
+  firmware or other program may use them, so the caller must know that nothing else lives in the
+  gap before writing.
 - `protective::write(sector, block_count)` writes a protective MBR: one record of type `0xEE`
   starting at logical block 1 and covering the disk, its size saturated to `0xFFFFFFFF` when 32 bits
   cannot hold it. It clears all 512 bytes of `sector` first, erasing the boot code, partition table
@@ -61,7 +62,9 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
     sector[511] = 0xaa;
     let table = MasterBootRecord::parse(&sector)?;
     // Eight logical blocks ending just before the partition.
-    assert_eq!(table.scratch_logical_block_range(8), Some((2040, 8)));
+    let range = table.scratch_logical_block_range(8)?;
+    assert_eq!(range.first_logical_block_address(), 2040);
+    assert_eq!(range.logical_block_count(), 8);
     Ok(())
 }
 ```

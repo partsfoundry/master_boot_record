@@ -52,7 +52,9 @@ fuzz_target!(|data: &[u8]| {
 
     // The wanted count comes from the bytes past the sector, or from the table's own bytes.
     let wanted = u32::from(data.get(SECTOR_BYTES).copied().unwrap_or(sector[0]));
-    if let Some((first, count)) = table.scratch_logical_block_range(wanted) {
+    if let Ok(range) = table.scratch_logical_block_range(wanted) {
+        let first = range.first_logical_block_address();
+        let count = range.logical_block_count();
         assert!(first >= 1);
         assert!((1..=wanted).contains(&count));
         let end = first + count;

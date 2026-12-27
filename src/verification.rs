@@ -16,10 +16,12 @@ fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
     let master_boot_record = MasterBootRecord {
         entries: [entry(), entry(), entry(), entry()],
     };
-    let want: u32 = kani::any();
-    if let Some((first, count)) = master_boot_record.scratch_logical_block_range(want) {
+    let maximum_logical_blocks: u32 = kani::any();
+    if let Ok(range) = master_boot_record.scratch_logical_block_range(maximum_logical_blocks) {
+        let first = range.first_logical_block_address();
+        let count = range.logical_block_count();
         assert!(first >= 1);
-        assert!((1..=want).contains(&count));
+        assert!((1..=maximum_logical_blocks).contains(&count));
         let k: u32 = kani::any();
         kani::assume(k < count);
         let block = u64::from(first) + u64::from(k);
