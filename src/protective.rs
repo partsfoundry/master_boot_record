@@ -145,7 +145,13 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 ///
 /// # Errors
 ///
-/// The first [`ValidateError`] found, in the order the variants are declared.
+/// The first that applies, in this order:
+///
+/// - [`ValidateError::Signature`]: the `0x55AA` signature is missing.
+/// - [`ValidateError::NoProtectiveRecord`]: no record has type `0xEE`.
+/// - [`ValidateError::DuplicateRecord`]: a second record has a type and a size.
+/// - [`ValidateError::StartLogicalBlockAddress`]: the protective record does not start at block 1.
+/// - [`ValidateError::SizeBlocks`]: its size does not cover the disk.
 pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), ValidateError> {
     if sector[SIGNATURE] != 0x55 || sector[SIGNATURE + 1] != 0xAA {
         return Err(ValidateError::Signature {
