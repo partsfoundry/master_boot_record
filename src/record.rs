@@ -5,7 +5,7 @@ use crate::MASTER_BOOT_RECORD_SIGNATURE;
 use crate::protective::PROTECTIVE_OPERATING_SYSTEM_TYPE;
 
 /// One of the four primary partition entries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PartitionEntry {
     /// The type byte; 0 is an unused entry.
     pub(crate) kind: u8,
@@ -142,7 +142,7 @@ impl core::error::Error for SignatureError {}
 
 /// **A parsed master boot record (MBR)**: the four primary entries.
 #[doc(alias = "mbr")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MasterBootRecord {
     /// Entries 0 to 3, as on disk.
     pub(crate) entries: [PartitionEntry; 4],
@@ -399,6 +399,40 @@ mod tests {
         let range = master_boot_record.scratch_logical_block_range(4).unwrap();
         assert_eq!(range.first_logical_block_address(), 2044);
         assert_eq!(range.logical_block_count(), 4);
+    }
+
+    #[test]
+    fn public_types_are_hash_and_equal_values_hash_alike() {
+        extern crate std;
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::Hasher;
+        fn assert_hash<T: core::hash::Hash>() {}
+        fn hash<T: core::hash::Hash>(value: &T) -> u64 {
+            let mut hasher = DefaultHasher::new();
+            value.hash(&mut hasher);
+            hasher.finish()
+        }
+        assert_hash::<PartitionEntry>();
+        assert_hash::<MasterBootRecord>();
+        assert_hash::<ScratchRange>();
+        assert_hash::<SignatureError>();
+        assert_hash::<ScratchRangeError>();
+
+        let table = MasterBootRecord::parse(&sector(&[(0x0b, 2048, 100)])).unwrap();
+        let same_table = table;
+        assert_eq!(hash(&table), hash(&same_table));
+        let entry = table.entries()[0];
+        let same_entry = entry;
+        assert_eq!(hash(&entry), hash(&same_entry));
+        let range = table.scratch_logical_block_range(8).unwrap();
+        let same_range = range;
+        assert_eq!(hash(&range), hash(&same_range));
+        let signature = MasterBootRecord::parse(&[0u8; 512]).unwrap_err();
+        let same_signature = signature;
+        assert_eq!(hash(&signature), hash(&same_signature));
+        let scratch_error = ScratchRangeError::NoPartitions;
+        let same_scratch_error = scratch_error;
+        assert_eq!(hash(&scratch_error), hash(&same_scratch_error));
     }
 
     #[test]

@@ -300,6 +300,25 @@ mod tests {
     }
 
     #[test]
+    fn validate_error_is_hash_and_equal_values_hash_alike() {
+        extern crate std;
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::Hasher;
+        fn assert_hash<T: core::hash::Hash>() {}
+        fn hash<T: core::hash::Hash>(value: &T) -> u64 {
+            let mut hasher = DefaultHasher::new();
+            value.hash(&mut hasher);
+            hasher.finish()
+        }
+        assert_hash::<ValidateError>();
+        let error = ValidateError::Signature {
+            found: [0x12, 0x34],
+        };
+        let same_error = error;
+        assert_eq!(hash(&error), hash(&same_error));
+    }
+
+    #[test]
     fn each_validate_error_says_what_it_is() {
         extern crate std;
         use std::string::ToString;
