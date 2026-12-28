@@ -34,16 +34,21 @@ const SIZE_BLOCKS: usize = 12;
 ///
 /// Name: ratified 2026-12-26 (UTC). Refused `Problem` (an error type's name ends in `Error`). The
 /// ruling is [partsfoundry/master_boot_record#24](https://github.com/partsfoundry/master_boot_record/issues/24#issuecomment-8081082186).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub enum ValidateError {
     /// The `0x55AA` at offset 510 is missing. Not an MBR at all.
-    Signature,
+    #[non_exhaustive]
+    Signature {
+        /// The two bytes at offset 510.
+        found: [u8; 2],
+    },
     /// No partition record of type `0xEE`. A disk with a real MBR partition table and no `GPT`.
     NoProtectiveRecord,
     /// A second non-empty record beside the protective one: a **hybrid MBR**, where the same disk
     /// is described twice and the two descriptions can disagree. Refused deliberately; see
     /// [`validate`]. The two records need not be equal.
+    #[non_exhaustive]
     DuplicateRecord {
         /// The zero-based index of the second record among the four.
         index: usize,
@@ -51,28 +56,43 @@ pub enum ValidateError {
     /// The protective record does not start at logical block 1, so it does not cover the `GPT` it
     /// protects.
     #[doc(alias = "StartingLBA")]
-    StartLogicalBlockAddress(u32),
+    #[non_exhaustive]
+    StartLogicalBlockAddress {
+        /// The start that the record holds.
+        found: u32,
+    },
     /// The protective record's size, in logical blocks, does not cover the disk. Its whole job is
     /// to make a tool that does not know `GPT` see a full disk.
     #[doc(alias = "SizeInLBA")]
-    SizeBlocks(u32),
+    #[non_exhaustive]
+    SizeBlocks {
+        /// The size that the record holds.
+        found: u32,
+    },
 }
 
 impl core::fmt::Display for ValidateError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            ValidateError::Signature => f.write_str("the 0x55AA signature is missing"),
+            ValidateError::Signature { found } => write!(
+                f,
+                "the 0x55AA signature is missing, found {:02X} {:02X}",
+                found[0], found[1]
+            ),
             ValidateError::NoProtectiveRecord => {
                 f.write_str("no record has the protective type 0xEE")
             }
             ValidateError::DuplicateRecord { index } => {
                 write!(f, "record {index} is a second partition: a hybrid MBR")
             }
-            ValidateError::StartLogicalBlockAddress(n) => {
-                write!(f, "the protective record starts at LBA {n}, not 1")
+            ValidateError::StartLogicalBlockAddress { found } => {
+                write!(f, "the protective record starts at LBA {found}, not 1")
             }
-            ValidateError::SizeBlocks(n) => {
-                write!(f, "the protective record covers {n} blocks, not the disk")
+            ValidateError::SizeBlocks { found } => {
+                write!(
+                    f,
+                    "the protective record covers {found} blocks, not the disk"
+                )
             }
         }
     }
@@ -125,10 +145,18 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 ///
 /// # Errors
 ///
-/// The first [`ValidateError`] found, in the order the variants are declared.
+/// The first that applies, in this order:
+///
+/// - [`ValidateError::Signature`]: the `0x55AA` signature is missing.
+/// - [`ValidateError::NoProtectiveRecord`]: no record has type `0xEE`.
+/// - [`ValidateError::DuplicateRecord`]: a second record has a type and a size.
+/// - [`ValidateError::StartLogicalBlockAddress`]: the protective record does not start at block 1.
+/// - [`ValidateError::SizeBlocks`]: its size does not cover the disk.
 pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), ValidateError> {
     if sector[SIGNATURE] != 0x55 || sector[SIGNATURE + 1] != 0xAA {
-        return Err(ValidateError::Signature);
+        return Err(ValidateError::Signature {
+            found: [sector[SIGNATURE], sector[SIGNATURE + 1]],
+        });
     }
 
     // Find the protective record first, then complain about anything beside it. Done in that
@@ -154,14 +182,14 @@ pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), ValidateErro
 
     let start = word(RECORDS + i * 16 + START_LOGICAL_BLOCK_ADDRESS);
     if start != 1 {
-        return Err(ValidateError::StartLogicalBlockAddress(start));
+        return Err(ValidateError::StartLogicalBlockAddress { found: start });
     }
     let size = size_of(i);
     // Either the exact remainder of the disk or the saturated marker. Both are in the wild:
     // sgdisk and macOS both write the exact value on a small disk, and everybody writes
     // 0xFFFFFFFF once the disk is too big to describe.
     if size != protective_size(block_count) && size != u32::MAX {
-        return Err(ValidateError::SizeBlocks(size));
+        return Err(ValidateError::SizeBlocks { found: size });
     }
     Ok(())
 }
@@ -182,13 +210,16 @@ mod tests {
             write(&mut sector, blocks);
             assert_eq!(validate(&sector, blocks), Ok(()));
             let parsed = crate::MasterBootRecord::parse(&sector).unwrap();
-            assert_eq!(parsed.entries[0].kind, PROTECTIVE_OPERATING_SYSTEM_TYPE);
-            assert_eq!(parsed.entries[0].first_logical_block_address, 1);
+            assert_eq!(parsed.entries()[0].kind(), PROTECTIVE_OPERATING_SYSTEM_TYPE);
+            assert_eq!(parsed.entries()[0].first_logical_block_address(), 1);
             assert_eq!(
-                parsed.entries[0].logical_block_count,
+                parsed.entries()[0].logical_block_count(),
                 protective_size(blocks)
             );
-            assert_eq!(parsed.scratch_logical_block_range(8), None);
+            assert_eq!(
+                parsed.scratch_logical_block_range(8),
+                Err(crate::ScratchRangeError::ProtectiveRecord)
+            );
         }
     }
 
@@ -199,7 +230,12 @@ mod tests {
 
         let mut s = good;
         s[511] = 0;
-        assert_eq!(validate(&s, 100), Err(ValidateError::Signature));
+        assert_eq!(
+            validate(&s, 100),
+            Err(ValidateError::Signature {
+                found: [0x55, 0x00]
+            })
+        );
 
         let mut s = good;
         s[RECORDS + OPERATING_SYSTEM_TYPE] = 0x83;
@@ -222,10 +258,13 @@ mod tests {
         s[RECORDS + START_LOGICAL_BLOCK_ADDRESS] = 2;
         assert_eq!(
             validate(&s, 100),
-            Err(ValidateError::StartLogicalBlockAddress(2))
+            Err(ValidateError::StartLogicalBlockAddress { found: 2 })
         );
 
-        assert_eq!(validate(&good, 101), Err(ValidateError::SizeBlocks(99)));
+        assert_eq!(
+            validate(&good, 101),
+            Err(ValidateError::SizeBlocks { found: 99 })
+        );
         let mut s = good;
         s[RECORDS + SIZE_BLOCKS..RECORDS + SIZE_BLOCKS + 4].copy_from_slice(&[0xFF; 4]);
         assert_eq!(
@@ -248,8 +287,41 @@ mod tests {
         s[RECORDS + 16 + START_LOGICAL_BLOCK_ADDRESS] = 3;
         assert_eq!(
             validate(&s, 100),
-            Err(ValidateError::StartLogicalBlockAddress(3))
+            Err(ValidateError::StartLogicalBlockAddress { found: 3 })
         );
+    }
+
+    #[test]
+    fn a_missing_signature_reports_the_two_bytes_it_found() {
+        let mut s = [0u8; 512];
+        write(&mut s, 100);
+        s[510] = 0x12;
+        s[511] = 0x34;
+        assert_eq!(
+            validate(&s, 100),
+            Err(ValidateError::Signature {
+                found: [0x12, 0x34]
+            })
+        );
+    }
+
+    #[test]
+    fn validate_error_is_hash_and_equal_values_hash_alike() {
+        extern crate std;
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::Hasher;
+        fn assert_hash<T: core::hash::Hash>() {}
+        fn hash<T: core::hash::Hash>(value: &T) -> u64 {
+            let mut hasher = DefaultHasher::new();
+            value.hash(&mut hasher);
+            hasher.finish()
+        }
+        assert_hash::<ValidateError>();
+        let error = ValidateError::Signature {
+            found: [0x12, 0x34],
+        };
+        let same_error = error;
+        assert_eq!(hash(&error), hash(&same_error));
     }
 
     #[test]
@@ -257,8 +329,11 @@ mod tests {
         extern crate std;
         use std::string::ToString;
         assert_eq!(
-            ValidateError::Signature.to_string(),
-            "the 0x55AA signature is missing"
+            ValidateError::Signature {
+                found: [0x12, 0x34]
+            }
+            .to_string(),
+            "the 0x55AA signature is missing, found 12 34"
         );
         assert_eq!(
             ValidateError::NoProtectiveRecord.to_string(),
@@ -269,11 +344,11 @@ mod tests {
             "record 2 is a second partition: a hybrid MBR"
         );
         assert_eq!(
-            ValidateError::StartLogicalBlockAddress(5).to_string(),
+            ValidateError::StartLogicalBlockAddress { found: 5 }.to_string(),
             "the protective record starts at LBA 5, not 1"
         );
         assert_eq!(
-            ValidateError::SizeBlocks(7).to_string(),
+            ValidateError::SizeBlocks { found: 7 }.to_string(),
             "the protective record covers 7 blocks, not the disk"
         );
     }

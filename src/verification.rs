@@ -16,14 +16,16 @@ fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
     let master_boot_record = MasterBootRecord {
         entries: [entry(), entry(), entry(), entry()],
     };
-    let want: u32 = kani::any();
-    if let Some((first, count)) = master_boot_record.scratch_logical_block_range(want) {
+    let maximum_logical_blocks: u32 = kani::any();
+    if let Ok(range) = master_boot_record.scratch_logical_block_range(maximum_logical_blocks) {
+        let first = range.first_logical_block_address();
+        let count = range.logical_block_count();
         assert!(first >= 1);
-        assert!((1..=want).contains(&count));
+        assert!((1..=maximum_logical_blocks).contains(&count));
         let k: u32 = kani::any();
         kani::assume(k < count);
         let block = u64::from(first) + u64::from(k);
-        for e in &master_boot_record.entries {
+        for e in master_boot_record.entries() {
             assert!(!e.contains(block));
         }
     }
@@ -41,15 +43,18 @@ fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
 fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes() {
     let sector: [u8; 512] = kani::any();
     let parsed = MasterBootRecord::parse(&sector);
-    assert!(parsed.is_some() == (sector[510] == 0x55 && sector[511] == 0xaa));
-    if let Some(table) = parsed {
+    assert!(parsed.is_ok() == (sector[510] == 0x55 && sector[511] == 0xaa));
+    if let Err(e) = parsed {
+        assert!(e.found() == [sector[510], sector[511]]);
+    }
+    if let Ok(table) = parsed {
         let mut i = 0;
         while i < 4 {
             let at = 446 + 16 * i;
-            let entry = table.entries[i];
-            assert!(entry.kind == sector[at + 4]);
+            let entry = table.entries()[i];
+            assert!(entry.kind() == sector[at + 4]);
             assert!(
-                entry.first_logical_block_address
+                entry.first_logical_block_address()
                     == u32::from_le_bytes([
                         sector[at + 8],
                         sector[at + 9],
@@ -58,7 +63,7 @@ fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes
                     ])
             );
             assert!(
-                entry.logical_block_count
+                entry.logical_block_count()
                     == u32::from_le_bytes([
                         sector[at + 12],
                         sector[at + 13],
@@ -69,10 +74,10 @@ fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes
             let probe: u64 = kani::any();
             if entry.contains(probe) {
                 assert!(entry.is_used());
-                assert!(probe >= u64::from(entry.first_logical_block_address));
+                assert!(probe >= u64::from(entry.first_logical_block_address()));
                 assert!(
-                    probe - u64::from(entry.first_logical_block_address)
-                        < u64::from(entry.logical_block_count)
+                    probe - u64::from(entry.first_logical_block_address())
+                        < u64::from(entry.logical_block_count())
                 );
             }
             i += 1;
