@@ -13,7 +13,7 @@ diff --git a/src/record.rs b/src/record.rs
 index 7086996..45887f0 100644
 --- a/src/record.rs
 +++ b/src/record.rs
-@@ -198,7 +198,7 @@
+@@ -319,7 +319,7 @@
              *e = PartitionEntry {
                  kind: sector[at + 4],
                  first_logical_block_address: le(8),

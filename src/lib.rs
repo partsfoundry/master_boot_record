@@ -20,6 +20,24 @@
 //! of type `0xEE` that covers the disk.
 //!
 //! Pure computation: no I/O, no allocation, no `unsafe`, no dependency.
+//!
+//! # Example
+//!
+//! ```
+//! use master_boot_record::MasterBootRecord;
+//!
+//! let mut sector = [0u8; 512];
+//! sector[446 + 4] = 0x0b; // a FAT32 partition
+//! sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+//! sector[446 + 12..446 + 16].copy_from_slice(&61_000_000u32.to_le_bytes());
+//! sector[510] = 0x55;
+//! sector[511] = 0xaa;
+//! let table = MasterBootRecord::parse(&sector)?;
+//! let range = table.scratch_logical_block_range(8)?;
+//! assert_eq!(range.first_logical_block_address(), 2040);
+//! assert_eq!(range.logical_block_count(), 8);
+//! # Ok::<(), Box<dyn core::error::Error>>(())
+//! ```
 
 #![no_std]
 #![forbid(unsafe_code)]

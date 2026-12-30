@@ -9,10 +9,31 @@
 //!
 //! The functions take the first 512 bytes of the disk's first block. A disk whose blocks are larger
 //! keeps the record at the same offsets, and the rest of that block is the caller's.
+//!
+//! # Example
+//!
+//! ```
+//! use master_boot_record::protective;
+//!
+//! let mut sector = [0u8; 512];
+//! protective::write(&mut sector, 1 << 20);
+//! protective::validate(&sector, 1 << 20)?;
+//! # Ok::<(), Box<dyn core::error::Error>>(())
+//! ```
 
 /// The operating system type byte that makes a record protective. Not a filesystem, a keep-out
 /// sign. The Unified Extensible Firmware Interface (UEFI) calls the field `OSType` in its legacy MBR
 /// partition record, and `0xEE` is the value it reserves for a protective MBR.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::protective::{self, PROTECTIVE_OPERATING_SYSTEM_TYPE};
+///
+/// let mut sector = [0u8; 512];
+/// protective::write(&mut sector, 1 << 20);
+/// assert_eq!(sector[446 + 4], PROTECTIVE_OPERATING_SYSTEM_TYPE);
+/// ```
 #[doc(alias = "OSType")]
 pub const PROTECTIVE_OPERATING_SYSTEM_TYPE: u8 = 0xEE;
 
@@ -34,6 +55,21 @@ const SIZE_BLOCKS: usize = 12;
 ///
 /// Name: ratified 2026-12-26 (UTC). Refused `Problem` (an error type's name ends in `Error`). The
 /// ruling is [partsfoundry/master_boot_record#24](https://github.com/partsfoundry/master_boot_record/issues/24#issuecomment-8081082186).
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::protective::{self, ValidateError};
+///
+/// let mut sector = [0u8; 512];
+/// protective::write(&mut sector, 100);
+/// assert_eq!(protective::validate(&sector, 100), Ok(()));
+/// sector[446 + 4] = 0x0b; // a FAT32 partition, not the protective type
+/// assert_eq!(
+///     protective::validate(&sector, 100),
+///     Err(ValidateError::NoProtectiveRecord)
+/// );
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub enum ValidateError {
@@ -152,6 +188,17 @@ pub fn write(sector: &mut [u8; 512], block_count: u64) {
 /// - [`ValidateError::DuplicateRecord`]: a second record has a type and a size.
 /// - [`ValidateError::StartLogicalBlockAddress`]: the protective record does not start at block 1.
 /// - [`ValidateError::SizeBlocks`]: its size does not cover the disk.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::protective;
+///
+/// let mut sector = [0u8; 512];
+/// protective::write(&mut sector, 1 << 20);
+/// protective::validate(&sector, 1 << 20)?;
+/// # Ok::<(), Box<dyn core::error::Error>>(())
+/// ```
 pub fn validate(sector: &[u8; 512], block_count: u64) -> Result<(), ValidateError> {
     if sector[SIGNATURE] != 0x55 || sector[SIGNATURE + 1] != 0xAA {
         return Err(ValidateError::Signature {
