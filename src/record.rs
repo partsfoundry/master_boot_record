@@ -5,6 +5,25 @@ use crate::MASTER_BOOT_RECORD_SIGNATURE;
 use crate::protective::PROTECTIVE_OPERATING_SYSTEM_TYPE;
 
 /// One of the four primary partition entries.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::MasterBootRecord;
+///
+/// let mut sector = [0u8; 512];
+/// sector[446 + 4] = 0x0b; // a FAT32 partition
+/// sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+/// sector[446 + 12..446 + 16].copy_from_slice(&100u32.to_le_bytes());
+/// sector[510] = 0x55;
+/// sector[511] = 0xaa;
+/// let table = MasterBootRecord::parse(&sector)?;
+/// let entry = table.entries()[0];
+/// assert_eq!(entry.kind(), 0x0b);
+/// assert_eq!(entry.first_logical_block_address(), 2048);
+/// assert_eq!(entry.logical_block_count(), 100);
+/// # Ok::<(), Box<dyn core::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PartitionEntry {
     /// The type byte; 0 is an unused entry.
@@ -39,6 +58,23 @@ impl PartitionEntry {
     }
 
     /// Is this entry a partition at all? Unused entries are type 0 or zero length.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use master_boot_record::MasterBootRecord;
+    ///
+    /// let mut sector = [0u8; 512];
+    /// sector[446 + 4] = 0x0b;
+    /// sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+    /// sector[446 + 12..446 + 16].copy_from_slice(&100u32.to_le_bytes());
+    /// sector[510] = 0x55;
+    /// sector[511] = 0xaa;
+    /// let table = MasterBootRecord::parse(&sector)?;
+    /// assert!(table.entries()[0].is_used());
+    /// assert!(!table.entries()[1].is_used());
+    /// # Ok::<(), Box<dyn core::error::Error>>(())
+    /// ```
     #[must_use]
     pub const fn is_used(&self) -> bool {
         self.kind != 0 && self.logical_block_count != 0
@@ -46,6 +82,26 @@ impl PartitionEntry {
 
     /// Does this partition contain the logical block `block`? Computed in 64 bits, so an entry
     /// whose end passes 2^32 still contains what it claims to.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use master_boot_record::MasterBootRecord;
+    ///
+    /// let mut sector = [0u8; 512];
+    /// sector[446 + 4] = 0x0b;
+    /// sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+    /// sector[446 + 12..446 + 16].copy_from_slice(&100u32.to_le_bytes());
+    /// sector[510] = 0x55;
+    /// sector[511] = 0xaa;
+    /// let table = MasterBootRecord::parse(&sector)?;
+    /// let entry = table.entries()[0];
+    /// assert!(entry.contains(2048));
+    /// assert!(entry.contains(2147));
+    /// assert!(!entry.contains(2047));
+    /// assert!(!entry.contains(2148));
+    /// # Ok::<(), Box<dyn core::error::Error>>(())
+    /// ```
     #[must_use]
     pub const fn contains(&self, block: u64) -> bool {
         self.is_used()
@@ -55,6 +111,23 @@ impl PartitionEntry {
 }
 
 /// Logical blocks that belong to no partition: where they start and how many there are.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::MasterBootRecord;
+///
+/// let mut sector = [0u8; 512];
+/// sector[446 + 4] = 0x0b;
+/// sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+/// sector[446 + 12..446 + 16].copy_from_slice(&100u32.to_le_bytes());
+/// sector[510] = 0x55;
+/// sector[511] = 0xaa;
+/// let range = MasterBootRecord::parse(&sector)?.scratch_logical_block_range(8)?;
+/// assert_eq!(range.first_logical_block_address(), 2040);
+/// assert_eq!(range.logical_block_count(), 8);
+/// # Ok::<(), Box<dyn core::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ScratchRange {
     /// First logical block of the range.
@@ -78,6 +151,26 @@ impl ScratchRange {
 }
 
 /// Why a table gives no scratch range.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::protective::PROTECTIVE_OPERATING_SYSTEM_TYPE;
+/// use master_boot_record::{MasterBootRecord, ScratchRangeError};
+///
+/// let mut sector = [0u8; 512];
+/// sector[446 + 4] = PROTECTIVE_OPERATING_SYSTEM_TYPE;
+/// sector[446 + 8..446 + 12].copy_from_slice(&1u32.to_le_bytes());
+/// sector[446 + 12..446 + 16].copy_from_slice(&u32::MAX.to_le_bytes());
+/// sector[510] = 0x55;
+/// sector[511] = 0xaa;
+/// let table = MasterBootRecord::parse(&sector)?;
+/// assert_eq!(
+///     table.scratch_logical_block_range(8),
+///     Err(ScratchRangeError::ProtectiveRecord)
+/// );
+/// # Ok::<(), Box<dyn core::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ScratchRangeError {
@@ -118,6 +211,18 @@ impl core::fmt::Display for ScratchRangeError {
 impl core::error::Error for ScratchRangeError {}
 
 /// Sector 0 does not end in the MBR signature.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::MasterBootRecord;
+///
+/// let sector = [0u8; 512];
+/// match MasterBootRecord::parse(&sector) {
+///     Ok(_) => unreachable!("a zero sector has no MBR signature"),
+///     Err(error) => assert_eq!(error.found(), [0x00, 0x00]),
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct SignatureError {
@@ -141,6 +246,22 @@ impl core::fmt::Display for SignatureError {
 impl core::error::Error for SignatureError {}
 
 /// **A parsed master boot record (MBR)**: the four primary entries.
+///
+/// # Examples
+///
+/// ```
+/// use master_boot_record::MasterBootRecord;
+///
+/// let mut sector = [0u8; 512];
+/// sector[446 + 4] = 0x0b;
+/// sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+/// sector[446 + 12..446 + 16].copy_from_slice(&100u32.to_le_bytes());
+/// sector[510] = 0x55;
+/// sector[511] = 0xaa;
+/// let table = MasterBootRecord::parse(&sector)?;
+/// assert_eq!(table.entries()[0].kind(), 0x0b);
+/// # Ok::<(), Box<dyn core::error::Error>>(())
+/// ```
 #[doc(alias = "mbr")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MasterBootRecord {

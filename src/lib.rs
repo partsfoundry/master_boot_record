@@ -6,11 +6,11 @@
 //! partition. The crate was written for a caller that writes to a `VisionFive` 2 boot card: the
 //! board boots from its microSD card, one `FAT32` partition in an MBR, while U-Boot boots from the
 //! board's `QSPI` flash and does not read the gap, so the only blocks the caller names for a write
-//! are before the first partition and after block 0: the alignment gap no filesystem owns. A card
-//! with no MBR signature, a protective MBR (`GPT`, whose header and table live in that gap), no
-//! partitions, or a first partition at block 1 gets no scratch range, and a caller that wants a
-//! scratch range gets none and must refuse to write. A Kani harness (`verification`) proves the
-//! range never touches a partition or block 0, for every table.
+//! are before the first partition and after block 0: the alignment gap no filesystem owns. A sector
+//! with no MBR signature gives a [`SignatureError`]; a protective MBR (`GPT`, whose header and table
+//! live in that gap), no partitions, or a first partition at block 0 or 1 gives a
+//! [`ScratchRangeError`] and no scratch range, and a caller must refuse to write on an error. A Kani
+//! harness (`verification`) proves the range never touches a partition or block 0, for every table.
 //!
 //! The partition entry's start and length words count the disk's logical blocks, which the Unified
 //! Extensible Firmware Interface (UEFI) numbers by logical block address, not 512-byte sectors;
@@ -20,6 +20,24 @@
 //! of type `0xEE` that covers the disk.
 //!
 //! Pure computation: no I/O, no allocation, no `unsafe`, no dependency.
+//!
+//! # Example
+//!
+//! ```
+//! use master_boot_record::MasterBootRecord;
+//!
+//! let mut sector = [0u8; 512];
+//! sector[446 + 4] = 0x0b; // a FAT32 partition
+//! sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+//! sector[446 + 12..446 + 16].copy_from_slice(&61_000_000u32.to_le_bytes());
+//! sector[510] = 0x55;
+//! sector[511] = 0xaa;
+//! let table = MasterBootRecord::parse(&sector)?;
+//! let range = table.scratch_logical_block_range(8)?;
+//! assert_eq!(range.first_logical_block_address(), 2040);
+//! assert_eq!(range.logical_block_count(), 8);
+//! # Ok::<(), Box<dyn core::error::Error>>(())
+//! ```
 
 #![no_std]
 #![forbid(unsafe_code)]

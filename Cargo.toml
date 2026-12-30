@@ -6,11 +6,12 @@ rust-version = "1.88"
 description = "The master boot record (MBR) as pure computation: parse sector 0, find the scratch logical blocks before the first partition, and write and check a protective MBR, with Kani-proven bounds"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/partsfoundry/master_boot_record"
+documentation = "https://docs.rs/master_boot_record"
 readme = "README.md"
 keywords = ["no-std", "mbr", "partition-table", "kani"]
 categories = ["no-std", "embedded", "filesystem", "parser-implementations"]
 publish = false     # not published; held until the maintainers decide the first release
-include = ["src/**", "falsifications/**", "README.md", "LICENSE-*"]
+include = ["src/**", "falsifications/**", "README.md", "CHANGELOG.md", "LICENSE-*"]
 
 # The master boot record, as pure computation: sector 0 in, four partition entries out, and from
 # them the logical blocks that belong to no partition. No I/O, no allocation and no dependency.
