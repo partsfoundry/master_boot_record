@@ -6,11 +6,11 @@
 //! partition. The crate was written for a caller that writes to a `VisionFive` 2 boot card: the
 //! board boots from its microSD card, one `FAT32` partition in an MBR, while U-Boot boots from the
 //! board's `QSPI` flash and does not read the gap, so the only blocks the caller names for a write
-//! are before the first partition and after block 0: the alignment gap no filesystem owns. A card
-//! with no MBR signature, a protective MBR (`GPT`, whose header and table live in that gap), no
-//! partitions, or a first partition at block 1 gets no scratch range, and a caller that wants a
-//! scratch range gets none and must refuse to write. A Kani harness (`verification`) proves the
-//! range never touches a partition or block 0, for every table.
+//! are before the first partition and after block 0: the alignment gap no filesystem owns. A sector
+//! with no MBR signature gives a [`SignatureError`]; a protective MBR (`GPT`, whose header and table
+//! live in that gap), no partitions, or a first partition at block 0 or 1 gives a
+//! [`ScratchRangeError`] and no scratch range, and a caller must refuse to write on an error. A Kani
+//! harness (`verification`) proves the range never touches a partition or block 0, for every table.
 //!
 //! The partition entry's start and length words count the disk's logical blocks, which the Unified
 //! Extensible Firmware Interface (UEFI) numbers by logical block address, not 512-byte sectors;
